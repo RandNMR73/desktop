@@ -783,14 +783,16 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
       // view splitter doesn't catch if the tab is a glance tab or not.
       gZenViewSplitter.onLocationChange(browserElement);
       if (data.width && data.height) {
-        // It is guaranteed that we will animate this opacity later on
-        // when we start animating the glance.
-        this.contentWrapper.style.opacity = 0;
         // Arc grows Peek from the link's position without a picture of the
         // link. Capturing one (window snapshot + encode) held the opening
         // animation back ~44 ms per open; only do it when asked for.
         if (Services.prefs.getBoolPref("zen.glance.element-preview", false)) {
           data.elementData = await this.#getElementPreviewData(data);
+        }
+        if (data.elementData) {
+          // #executeGlanceAnimation fades the page in over the preview. With
+          // no preview nothing fades it back, so only hide it when there is one.
+          this.contentWrapper.style.opacity = 0;
         }
       }
       this.#glances.get(this.#currentGlanceID).elementData = data.elementData;
