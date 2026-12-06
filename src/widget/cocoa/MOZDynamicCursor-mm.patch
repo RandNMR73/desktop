@@ -1,8 +1,8 @@
 diff --git a/widget/cocoa/MOZDynamicCursor.mm b/widget/cocoa/MOZDynamicCursor.mm
-index f4b25f640e6d1946d05dff90b6fb450f701d4e7c..3fdd62f224f7d39e50a3ec48f9dce216d1b27700 100644
+index f4b25f640e6d1946d05dff90b6fb450f701d4e7c..fd388594611403eac26ab9c5445c759a2009e082 100644
 --- a/widget/cocoa/MOZDynamicCursor.mm
 +++ b/widget/cocoa/MOZDynamicCursor.mm
-@@ -33,6 +33,10 @@ static constexpr nsCursor kCustomCursor = eCursorCount;
+@@ -33,6 +33,15 @@ static constexpr nsCursor kCustomCursor = eCursorCount;
  + (NSCursor*)busyButClickableCursor;
  @end
  
@@ -10,10 +10,15 @@ index f4b25f640e6d1946d05dff90b6fb450f701d4e7c..3fdd62f224f7d39e50a3ec48f9dce216
 +- (void)reapplyIfReplaced;
 +@end
 +
++// Set while the pointer is near a resizable window's edge (or has just
++// entered or left a view), where the window server may show its own resize
++// cursor in place of ours.
++static BOOL sPointerMayHaveResizeCursor = YES;
++
  @implementation MOZDynamicCursor
  
  + (MOZDynamicCursor*)sharedInstance {
-@@ -223,14 +227,52 @@ static constexpr nsCursor kCustomCursor = eCursorCount;
+@@ -223,14 +232,75 @@ static constexpr nsCursor kCustomCursor = eCursorCount;
      mCursors = [[NSMutableDictionary alloc] initWithCapacity:25];
      mCurrentCursor = [[NSCursor arrowCursor] retain];
      mCurrentCursorType = eCursor_standard;
@@ -22,11 +27,20 @@ index f4b25f640e6d1946d05dff90b6fb450f701d4e7c..3fdd62f224f7d39e50a3ec48f9dce216
 +    // views do in -cursorUpdate:. The monitor lives as long as this
 +    // singleton. Drags deliver mouseDragged:, not mouseMoved:, so drag
 +    // cursors are left alone.
-+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved
-+                                          handler:^NSEvent*(NSEvent* aEvent) {
-+                                            [self reapplyIfReplaced];
-+                                            return aEvent;
-+                                          }];
++    // Entering or leaving a view counts as having been near an edge, so the
++    // first move back inside forces the cursor (see -reapplyIfReplaced).
++    [NSEvent
++        addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved |
++                                             NSEventMaskMouseEntered |
++                                             NSEventMaskMouseExited
++                                     handler:^NSEvent*(NSEvent* aEvent) {
++                                       if (aEvent.type == NSEventTypeMouseMoved) {
++                                         [self reapplyIfReplaced];
++                                       } else {
++                                         sPointerMayHaveResizeCursor = YES;
++                                       }
++                                       return aEvent;
++                                     }];
    }
    return self;
  }
@@ -52,8 +66,22 @@ index f4b25f640e6d1946d05dff90b6fb450f701d4e7c..3fdd62f224f7d39e50a3ec48f9dce216
 +    }
 +    if (NSPointInRect(location, NSInsetRect(window.frame, -8, -8)) &&
 +        !NSPointInRect(location, NSInsetRect(window.frame, 8, 8))) {
++      sPointerMayHaveResizeCursor = YES;
 +      return;
 +    }
++  }
++  if (sPointerMayHaveResizeCursor) {
++    // -[NSCursor set] does nothing when the cursor was the last one AppKit
++    // set and the window server's cursor seed has not changed since, and
++    // the window server's own edge resize cursor does not change that seed.
++    // So once the pointer comes in from an edge, AppKit still thinks our
++    // arrow is showing and the resize arrow stays over the sidebar. Set a
++    // different cursor first so AppKit sends ours to the window server.
++    sPointerMayHaveResizeCursor = NO;
++    NSCursor* other = mCurrentCursor == NSCursor.IBeamCursor
++                          ? NSCursor.arrowCursor
++                          : NSCursor.IBeamCursor;
++    [other set];
 +  }
 +  [mCurrentCursor set];
 +}
