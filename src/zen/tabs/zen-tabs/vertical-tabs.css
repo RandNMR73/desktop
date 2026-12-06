@@ -1384,6 +1384,41 @@ zen-library {
       color: var(--tab-text-color-selected);
       box-shadow: var(--tab-box-shadow-selected);
     }
+
+    /* Paste & Search's clipboard preview (upstream gh-16185, lost when the
+       fork merged it). In the row's flow, a preview that has once held text
+       keeps its width and pushes "New Tab" to the sidebar's edge. */
+    & .toolbarbutton-text {
+      transition: transform 0.1s ease-in-out;
+    }
+
+    & .zen-newtab-sublabel-anchor {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: block;
+    }
+
+    & .zen-tab-sublabel {
+      display: block !important;
+      inset-inline-start: var(--zen-space-36);
+      width: calc(100% - var(--zen-size-38)) !important;
+      text-align: start;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    &[zen-paste-and-search] {
+      & .toolbarbutton-text {
+        transform: translateY(-6px);
+      }
+
+      & .zen-tab-sublabel {
+        opacity: var(--zen-opacity-60);
+        transform: translateY(-6px);
+      }
+    }
   }
 
   #tabbrowser-arrowscrollbox-periphery {
