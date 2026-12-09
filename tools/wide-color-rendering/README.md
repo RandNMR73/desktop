@@ -529,3 +529,11 @@ metric workaround or page-specific CSS adjustment is included.
 The conversion check and object compilation establish only the foundation.
 They do not establish Arc visual parity, complete wide-color support or a
 performance improvement.
+
+### Built-in search and spelling highlights (2026-11-07)
+
+PR #270 adds `::search-text`, `::spelling-error`, and `::grammar-error` style definitions and connects native find/spelling ranges to highlight painting. The linked candidate passes all ten general cases and all ten native painting comparisons. The retained parent, registered-property, shadow, mixed-color, SVG and visited suites also pass. The first parent-suite run used an obsolete fixture predating the Arc-observed color-mix correction; the current committed fixture passes all 87 assertions on the same candidate.
+
+Default-output comparisons pass seven of nine cases. In both vertical writing modes, spelling underlines overlap text because the new error-decoration branch bypasses the existing baseline-aware offset calculation. The source correction restores that calculation and the originating element's underline geometry. It has not yet been linked or rendered; the failing candidate is not installed.
+
+See `builtin-highlight-linked-2026-11-08.json` for the completed build and test results, and `builtin-highlight-baseline-2026-11-07.json` for direct Arc reference observations and original failures. Active find-match styling (`:current`) is a separate draft. Native grammar ranges, vertical shadow behavior, physical-display fidelity and integration remain open.
