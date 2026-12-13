@@ -68,3 +68,7 @@
 
 - name: zen.tabs.auto-archive.minutes
   value: 720 # 12 hours, Arc's default
+
+# Arc's ⌘Z reopens the last closed tab when nothing else has an edit to undo.
+- name: zen.keyboard.undo-reopens-closed-tab
+  value: true

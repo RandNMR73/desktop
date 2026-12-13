@@ -130,3 +130,7 @@
 
 - name: browser.mini-window.enabled
   value: false
+
+# Arc's ⌃Tab switches between recently used tabs.
+- name: browser.ctrlTab.sortByRecentlyUsed
+  value: true

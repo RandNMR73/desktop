@@ -210,7 +210,9 @@ export class nsKeyShortcutModifiers {
   toDisplayString() {
     let str = "";
     const separation = AppConstants.platform == "macosx" ? " " : "+";
-    if (this.#control && !this.#accel) {
+    // On macOS Control and Command are separate keys (⌃⌘F, ⌃⌘N); elsewhere
+    // the constructor has already folded Control into Accel.
+    if (this.#control) {
       str += AppConstants.platform == "macosx" ? "⌃" : "Ctrl";
       str += separation;
     }
@@ -898,8 +900,17 @@ class nsZenKeyboardShortcutsLoader {
         continue;
       }
       let parsed = KeyShortcut.parseFromXHTML(key, { group: "devTools" });
-      // Move "inspector" shortcut to use "L" key instead of "I"
-      if (
+      if (AppConstants.platform == "macosx") {
+        // Arc's developer shortcuts: ⌥⌘C inspects (Firefox's own default),
+        // ⌥⌘J opens the console; ⇧⌘L and ⇧⌘J belong to the Library and
+        // Downloads.
+        const arc = nsZenKeyboardShortcutsVersioner.ARC_DEVTOOLS_BINDINGS[parsed.getID()];
+        if (arc) {
+          parsed.setNewBinding(arc[0]);
+          parsed.setModifiers(nsKeyShortcutModifiers.fromObject(arc[1]));
+        }
+      } else if (
+        // Move "inspector" shortcut to use "L" key instead of "I"
         parsed.getID() == "key_inspector" ||
         parsed.getID() == "key_inspectorMac"
       ) {
@@ -913,7 +924,24 @@ class nsZenKeyboardShortcutsLoader {
 }
 
 class nsZenKeyboardShortcutsVersioner {
-  static LATEST_KBS_VERSION = 26;
+  static LATEST_KBS_VERSION = 27;
+
+  // Developer tools bindings on macOS: [old Zen default, Arc binding].
+  static ARC_DEVTOOLS_BINDINGS = {
+    key_inspector: ["C", { accel: true, alt: true }],
+    key_inspectorMac: ["", {}],
+    key_webconsole: ["J", { accel: true, alt: true }],
+    key_browserConsole: ["J", { accel: true, alt: true, shift: true }],
+    // ⌥⌘M is Arc's Minimize All.
+    key_responsiveDesignMode: ["M", { accel: true, alt: true, shift: true }],
+  };
+  static ARC_DEVTOOLS_PREVIOUS = {
+    key_inspector: ["l", { accel: true, alt: true }],
+    key_inspectorMac: ["l", { accel: true, shift: true }],
+    key_webconsole: ["k", { accel: true, alt: true }],
+    key_browserConsole: ["j", { accel: true, shift: true }],
+    key_responsiveDesignMode: ["m", { accel: true, alt: true }],
+  };
 
   constructor() {}
 
@@ -1058,6 +1086,16 @@ class nsZenKeyboardShortcutsVersioner {
         ],
       ],
     ];
+    this.applyArcGroups(data, groups);
+  }
+
+  /**
+   * Move each group of default shortcuts from their old bindings to Arc's.
+   * A group moves only when every member still has its old or new binding
+   * (so a customized or disabled shortcut keeps the whole group as it is)
+   * and no other shortcut already uses one of the new bindings.
+   */
+  applyArcGroups(data, groups) {
     const matches = (shortcut, binding) => {
       if (Array.isArray(binding[0])) {
         return binding.some(candidate => matches(shortcut, candidate));
@@ -1083,7 +1121,8 @@ class nsZenKeyboardShortcutsVersioner {
           (shortcut, index) =>
             !shortcut ||
             shortcut.isDisabled() ||
-            shortcut.getAction() !== group[index][1] ||
+            (group[index][1] !== undefined &&
+              shortcut.getAction() !== group[index][1]) ||
             (!matches(shortcut, group[index][2]) &&
               !matches(shortcut, group[index][3])),
         )
@@ -1095,6 +1134,9 @@ class nsZenKeyboardShortcutsVersioner {
           (shortcut) =>
             !members.includes(shortcut) &&
             !shortcut.isDisabled() &&
+            // Internal keys (Firefox's Edit keys such as ⌘Z) are never bound
+            // by Zen; editors handle them natively.
+            !shortcut.isInternal() &&
             group.some(([, , , binding]) =>
               binding[0] && matches(shortcut, binding)
             ),
@@ -1110,6 +1152,100 @@ class nsZenKeyboardShortcutsVersioner {
         );
       }
     }
+  }
+
+  /**
+   * Version 27: every Arc for macOS shortcut (Arc's menus and its Essential
+   * Keyboard Shortcuts) that Zen did not have yet, moving the Zen defaults
+   * that sat on Arc's keys. Customized, disabled or occupied shortcuts are
+   * left alone, as in migrateArcMacDefaults.
+   */
+  migrateArcMacShortcuts27(data) {
+    if (AppConstants.platform !== "macosx") {
+      return;
+    }
+    const none = ["", {}];
+    const added = [
+      ["zen-reveal-sidebar", ZEN_COMPACT_MODE_SHORTCUTS_GROUP, "cmd_zenRevealSidebar", "zen-reveal-sidebar-shortcut"],
+      ["zen-undo-close-tab", "windowAndTabManagement", "cmd_zenUndoOrReopenTab", "zen-undo-close-tab-shortcut"],
+      ["zen-copy-url-quote", ZEN_OTHER_SHORTCUTS_GROUP, "cmd_zenCopyCurrentURLQuote", "zen-copy-url-quote-shortcut"],
+      ["zen-jump-to-selection", "searchAndFind", "cmd_zenJumpToSelection", "zen-jump-to-selection-shortcut"],
+      ["zen-find-and-replace", "searchAndFind", "cmd_zenFindAndReplace", "zen-find-and-replace-shortcut"],
+      ["zen-paste-and-match-style", ZEN_OTHER_SHORTCUTS_GROUP, "cmd_zenPasteAndMatchStyle", "zen-paste-and-match-style-shortcut"],
+      ["zen-minimize-all-windows", "windowAndTabManagement", "cmd_zenMinimizeAllWindows", "zen-minimize-all-windows-shortcut"],
+      ["zen-toggle-toolbar", ZEN_OTHER_SHORTCUTS_GROUP, "cmd_zenToggleToolbar", "zen-toggle-toolbar-shortcut"],
+      ["zen-format-bold", ZEN_OTHER_SHORTCUTS_GROUP, "cmd_zenFormatBold", "zen-format-bold-shortcut"],
+      ["zen-format-italic", ZEN_OTHER_SHORTCUTS_GROUP, "cmd_zenFormatItalic", "zen-format-italic-shortcut"],
+      ["zen-format-underline", ZEN_OTHER_SHORTCUTS_GROUP, "cmd_zenFormatUnderline", "zen-format-underline-shortcut"],
+    ];
+    for (const [id, group, action, l10nId] of added) {
+      if (!data.some(shortcut => shortcut.getID() === id)) {
+        data.push(
+          new KeyShortcut(id, "", "", group, nsKeyShortcutModifiers.fromObject({}), action, l10nId)
+        );
+      }
+    }
+
+    // Developer tools first: they free ⇧⌘J and ⇧⌘L for Downloads and the
+    // Library. A new profile has no developer shortcuts yet; it gets Arc's
+    // from zenGetDefaultDevToolsShortcuts once DevTools adds its keyset.
+    const versioner = nsZenKeyboardShortcutsVersioner;
+    this.applyArcGroups(
+      data,
+      Object.keys(versioner.ARC_DEVTOOLS_BINDINGS).map(id => [
+        [id, undefined, versioner.ARC_DEVTOOLS_PREVIOUS[id], versioner.ARC_DEVTOOLS_BINDINGS[id]],
+      ])
+    );
+
+    const command = { accel: true };
+    const commandShift = { accel: true, shift: true };
+    const commandOption = { accel: true, alt: true };
+    this.applyArcGroups(data, [
+      // ⌘J jumps to the selection; Downloads moves to ⇧⌘J.
+      [
+        ["key_openDownloads", "Tools:Downloads", ["j", command], ["j", commandShift]],
+        ["zen-jump-to-selection", "cmd_zenJumpToSelection", none, ["j", command]],
+      ],
+      // Library on ⇧⌘L.
+      [["zen-library-toggle", "cmd_zenToggleLibrary", ["l", { alt: true, shift: true }], ["l", commandShift]]],
+      // Capture on ⇧⌘2, Save Page As on ⇧⌘S.
+      [
+        ["key_screenshot", "Browser:Screenshot", ["s", commandShift], ["2", commandShift]],
+        ["key_savePage", "Browser:SavePage", ["s", { accel: true, alt: true, shift: true }], ["s", commandShift]],
+      ],
+      // ⇧⌘D shows or hides the toolbar above the page.
+      [
+        ["addBookmarkAsKb", "Browser:AddBookmarkAs", ["d", commandShift], none],
+        ["zen-toggle-toolbar", "cmd_zenToggleToolbar", none, ["d", commandShift]],
+      ],
+      // Blank Window on ⌃⌘N.
+      [["zen-new-unsynced-window", "cmd_zenNewNavigatorUnsynced", ["p", commandShift], ["n", { accel: true, ctrl: true }]]],
+      // ⌘B, ⌘I and ⌘U format text in editors, as in Arc.
+      [
+        ["viewBookmarksSidebarKb", undefined, ["b", command], none],
+        ["zen-format-bold", "cmd_zenFormatBold", none, ["b", command]],
+      ],
+      [
+        ["key_viewInfo", "View:PageInfo", ["i", command], none],
+        ["zen-format-italic", "cmd_zenFormatItalic", none, ["i", command]],
+      ],
+      [
+        ["key_viewSource", "View:PageSource", ["u", command], none],
+        ["zen-format-underline", "cmd_zenFormatUnderline", none, ["u", command]],
+      ],
+      // ⌥⌘F is Find and Replace in Arc; Firefox's page find is the nearest.
+      [
+        ["key_search2", "Tools:Search", ["f", commandOption], none],
+        ["zen-find-and-replace", "cmd_zenFindAndReplace", none, ["f", commandOption]],
+      ],
+      [["zen-reveal-sidebar", "cmd_zenRevealSidebar", none, [" ", { ctrl: true }]]],
+      // ⌘Z reopens the last closed tab when no text field or editor has
+      // something to undo (Arc's "Undo Archive Tab").
+      [["zen-undo-close-tab", "cmd_zenUndoOrReopenTab", none, ["z", command]]],
+      [["zen-copy-url-quote", "cmd_zenCopyCurrentURLQuote", none, ["c", { accel: true, ctrl: true, shift: true }]]],
+      [["zen-paste-and-match-style", "cmd_zenPasteAndMatchStyle", none, ["v", commandShift]]],
+      [["zen-minimize-all-windows", "cmd_zenMinimizeAllWindows", none, ["m", commandOption]]],
+    ]);
   }
 
   // eslint-disable-next-line complexity
@@ -1586,6 +1722,9 @@ class nsZenKeyboardShortcutsVersioner {
           split.getModifiers().equals(nsKeyShortcutModifiers.fromObject({ctrl: true, shift: true}))) {
         split.setNewBinding("=");
       }
+    }
+    if (version < 27) {
+      this.migrateArcMacShortcuts27(data);
     }
 
     return data;

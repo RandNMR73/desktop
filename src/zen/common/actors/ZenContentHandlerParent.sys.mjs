@@ -32,6 +32,18 @@ export class ZenContentHandlerParent extends JSWindowActorParent {
         });
         break;
       }
+      case "ZenContentHandler:ReopenClosedTab": {
+        // Only for the tab the user is looking at.
+        const tab = this.#tab(window);
+        if (
+          tab === window.gBrowser.selectedTab &&
+          Services.prefs.getBoolPref("zen.keyboard.undo-reopens-closed-tab", true) &&
+          window.SessionStore.getClosedTabCountForWindow(window) > 0
+        ) {
+          window.SessionWindowUI.undoCloseTab(window);
+        }
+        break;
+      }
       case "ZenContentHandler:RecordLinkClickData": {
         window.gZenGlanceManager.lastLinkClickData = message.data;
         break;
