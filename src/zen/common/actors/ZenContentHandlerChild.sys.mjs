@@ -179,7 +179,97 @@ export class ZenContentHandlerChild extends JSWindowActorChild {
     });
   }
 
+  /** The focused element, looking through open shadow roots. */
+  #focusedElement() {
+    let element = this.document.activeElement;
+    while (element?.shadowRoot?.activeElement) {
+      element = element.shadowRoot.activeElement;
+    }
+    return element;
+  }
+
+  #isTextField(element) {
+    if (!element) {
+      return false;
+    }
+    if (HTMLInputElement.isInstance(element)) {
+      return element.mozIsTextField(false) && !element.readOnly && !element.disabled;
+    }
+    if (HTMLTextAreaElement.isInstance(element)) {
+      return !element.readOnly && !element.disabled;
+    }
+    return false;
+  }
+
+  #isRichText(element) {
+    return this.document.designMode === "on" || !!element?.isContentEditable;
+  }
+
+  receiveMessage(message) {
+    switch (message.name) {
+      case "ZenContentHandler:JumpToSelection": {
+        const element = this.#focusedElement();
+        if (this.#isTextField(element)) {
+          element.scrollIntoView({ block: "center", inline: "nearest" });
+          return true;
+        }
+        const selection = this.contentWindow.getSelection();
+        if (!selection?.rangeCount) {
+          return false;
+        }
+        const node = selection.getRangeAt(0).startContainer;
+        const target = node.nodeType === node.ELEMENT_NODE ? node : node.parentElement;
+        target?.scrollIntoView({ block: "center", inline: "nearest" });
+        return !!target;
+      }
+      case "ZenContentHandler:Format": {
+        const command = message.data?.command;
+        if (!["bold", "italic", "underline"].includes(command)) {
+          return false;
+        }
+        if (!this.#isRichText(this.#focusedElement())) {
+          return false;
+        }
+        return this.document.execCommand(command);
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Arc's ⌘Z "Undo Archive Tab". The page's own process takes ⌘Z (for its
+   * undo), so the browser's shortcut never sees it while a page has focus.
+   * Once the page has had the key, reopen the last closed tab when the page
+   * did not use it and focus is not in a text field, editor or frame.
+   */
+  #maybeReopenClosedTab(event) {
+    const isUndo =
+      event.key?.toLowerCase() === "z" &&
+      (AppConstants.platform == "macosx" ? event.metaKey : event.ctrlKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !(AppConstants.platform == "macosx" && event.ctrlKey);
+    if (!isUndo || event.repeat) {
+      return;
+    }
+    this.contentWindow.setTimeout(() => {
+      if (event.defaultPrevented) {
+        return;
+      }
+      const element = this.#focusedElement();
+      if (
+        this.#isTextField(element) ||
+        this.#isRichText(element) ||
+        element?.closest?.("iframe, frame, embed, object")
+      ) {
+        return;
+      }
+      this.sendAsyncMessage("ZenContentHandler:ReopenClosedTab");
+    }, 0);
+  }
+
   on_keydown(event) {
+    this.#maybeReopenClosedTab(event);
     if (event.defaultPrevented || event.key !== "Escape") {
       return;
     }

@@ -147,6 +147,132 @@
       ])
     ),
     cmd_zenToggleLibrary: () => lazy.ZenLibrary.toggle(),
+
+    // Arc shortcuts that have no Firefox command of their own.
+    cmd_zenRevealSidebar: () => gZenCompactModeManager.revealSidebarFromKeyboard(),
+    cmd_zenUndoOrReopenTab: () => ZenArcShortcuts.undoOrReopenTab(),
+    cmd_zenCopyCurrentURLQuote: () => ZenArcShortcuts.copyURLAsQuote(),
+    cmd_zenJumpToSelection: () => ZenArcShortcuts.jumpToSelection(),
+    cmd_zenPasteAndMatchStyle: () => goDoCommand("cmd_pasteNoFormatting"),
+    cmd_zenMinimizeAllWindows: () => {
+      for (const win of Services.wm.getEnumerator(null)) {
+        if (win.windowState !== win.STATE_MINIMIZED) {
+          win.minimize();
+        }
+      }
+    },
+    cmd_zenToggleToolbar: () =>
+      Services.prefs.setBoolPref(
+        "zen.view.use-single-toolbar",
+        !Services.prefs.getBoolPref("zen.view.use-single-toolbar")
+      ),
+    cmd_zenFindAndReplace: () => document.getElementById("cmd_find").doCommand(),
+    cmd_zenFormatBold: () => ZenArcShortcuts.format("bold"),
+    cmd_zenFormatItalic: () => ZenArcShortcuts.format("italic"),
+    cmd_zenFormatUnderline: () => ZenArcShortcuts.format("underline"),
+  };
+
+  /**
+   * Arc shortcuts that need to know where focus is. Text fields and editors
+   * keep their own handling of these keys; the shortcut acts only when the
+   * key reaches the browser unhandled.
+   */
+  const ZenArcShortcuts = {
+    /** The focused element when it is a text field in the browser's own UI. */
+    chromeTextField() {
+      const element = document.commandDispatcher.focusedElement;
+      if (!element || element.localName === "browser") {
+        return null;
+      }
+      return element.closest?.(
+        "input, textarea, [contenteditable]:not([contenteditable='false'])"
+      )
+        ? element
+        : null;
+    },
+
+    /** The ZenContentHandler actor of the page that has focus, if any. */
+    pageActor() {
+      const element = document.commandDispatcher.focusedElement;
+      const browser =
+        element?.localName === "browser" ? element : gBrowser.selectedBrowser;
+      try {
+        return browser?.browsingContext?.currentWindowGlobal?.getActor(
+          "ZenContentHandler"
+        );
+      } catch (e) {
+        // about: pages and other documents without the actor.
+        return null;
+      }
+    },
+
+    /**
+     * ⌘Z: Arc's "Undo Archive Tab". Text fields and editors undo their own
+     * edits; anywhere else ⌘Z reopens the last closed tab.
+     */
+    undoOrReopenTab() {
+      // A page with focus keeps ⌘Z for itself; ZenContentHandlerChild
+      // reopens the tab from there. This handles the browser's own UI.
+      const focused = document.commandDispatcher.focusedElement;
+      if (this.chromeTextField() || focused?.localName === "browser") {
+        goDoCommand("cmd_undo");
+        return;
+      }
+      if (
+        Services.prefs.getBoolPref("zen.keyboard.undo-reopens-closed-tab", true) &&
+        SessionStore.getClosedTabCountForWindow(window) > 0
+      ) {
+        SessionWindowUI.undoCloseTab(window);
+      } else {
+        goDoCommand("cmd_undo");
+      }
+    },
+
+    /** ⌘J: scroll the page back to its selection. */
+    jumpToSelection() {
+      this.pageActor()
+        ?.sendQuery("ZenContentHandler:JumpToSelection")
+        .catch(() => {});
+    },
+
+    /** ⌘B / ⌘I / ⌘U in a rich text editor that does not handle them itself. */
+    format(command) {
+      if (this.chromeTextField()) {
+        return;
+      }
+      this.pageActor()
+        ?.sendQuery("ZenContentHandler:Format", { command })
+        .catch(() => {});
+    },
+
+    /**
+     * ⌃⇧⌘C: a link straight to the selected text (a text fragment), like
+     * Arc's quote links. Without a selection it copies the page's URL.
+     */
+    async copyURLAsQuote() {
+      const browser = gBrowser.selectedBrowser;
+      let url = null;
+      try {
+        const focused = Services.focus.focusedContentBrowsingContext;
+        const context =
+          focused?.top === browser.browsingContext ? focused : browser.browsingContext;
+        url = await context.currentWindowGlobal
+          .getActor("ContextMenu")
+          .sendQuery("ContextMenu:GetTextDirective");
+      } catch (e) {
+        url = null;
+      }
+      if (!url) {
+        gZenCommonActions.copyCurrentURLToClipboard();
+        return;
+      }
+      Cc["@mozilla.org/widget/clipboardhelper;1"]
+        .getService(Ci.nsIClipboardHelper)
+        .copyString(url);
+      gZenUIManager.showToast("zen-copy-current-url-as-quote-confirmation", {
+        timeout: 3000,
+      });
+    }
   };
 
   function handleZenCommand(event) {

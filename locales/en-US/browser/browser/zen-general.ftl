@@ -58,6 +58,7 @@ zen-panel-ui-gradient-generator-custom-color = Custom Color
 
 zen-copy-current-url-confirmation = Copied Current URL
 zen-copy-current-url-as-markdown-confirmation = Copied current URL as Markdown!
+zen-copy-current-url-as-quote-confirmation = Copied a link to the selected text!
 zen-copy-urls-confirmation =
     { $count ->
         [1] Copied Current URL

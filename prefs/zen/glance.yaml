@@ -11,8 +11,9 @@
 - name: zen.glance.open-essential-external-links
   value: true
 
+# Arc opens Peek with Shift-click.
 - name: zen.glance.activation-method
-  value: "alt" # ctrl, alt, shift
+  value: "shift" # ctrl, alt, shift
 
 - name: zen.glance.animation-duration
   value: 350 # in milliseconds

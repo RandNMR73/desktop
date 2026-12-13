@@ -81,7 +81,11 @@ function fixture(platform = "macosx", initialVersion = 23) {
   const data = defaults.map((row) => make(...row));
   const versioner = new api.nsZenKeyboardShortcutsVersioner();
   const byId = (id) => data.find((s) => s.getID() === id);
-  const snapshot = () => JSON.stringify(data.map((s) => s.toJSONForm()));
+  // Version 27 adds Arc's remaining shortcuts; these tests cover the earlier
+  // migrations, so they compare only the shortcuts those migrations touch.
+  const covered = new Set([...defaults.map(([id]) => id), "zen-split-view-close-pane", "zen-new-easel"]);
+  const snapshot = () =>
+    JSON.stringify(data.filter(s => covered.has(s.getID())).map((s) => s.toJSONForm()));
   return {
     data,
     byId,
@@ -95,15 +99,17 @@ function fixture(platform = "macosx", initialVersion = 23) {
   };
 }
 
-test("upgrades stock macOS bindings as conflict-free pairs and persists version 26", () => {
+test("upgrades stock macOS bindings as conflict-free pairs and persists version 27", () => {
   const f = fixture();
   f.versioner.migrateIfNeeded(f.data);
-  assert.equal(f.version, 26);
+  assert.equal(f.version, 27);
   const expected = {
     "zen-toggle-pin-tab": "⌘ D",
-    addBookmarkAsKb: "⌘ ⇧ D",
+    // Version 27 gives ⇧⌘D to Arc's Show Toolbar and ⇧⌘P's Blank Window
+    // moves to Arc's ⌃⌘N.
+    addBookmarkAsKb: "",
     key_privatebrowsing: "⌘ ⇧ N",
-    "zen-new-unsynced-window": "⌘ ⇧ P",
+    "zen-new-unsynced-window": "⌃ ⌘ N",
     "zen-split-view-vertical": "⌘ ⌥ V",
     "zen-new-empty-split-view": "⌃ ⇧ =",
     "zen-split-view-unsplit": "",
@@ -112,7 +118,8 @@ test("upgrades stock macOS bindings as conflict-free pairs and persists version 
   };
   for (const [id, display] of Object.entries(expected))
     assert.equal(f.byId(id).toDisplayString(), display);
-  assert.equal(new Set(f.data.map((s) => s.toDisplayString())).size, 9);
+  const bound = f.data.map(s => s.toDisplayString()).filter(Boolean);
+  assert.equal(new Set(bound).size, bound.length);
   const after = f.snapshot();
   f.versioner.migrateIfNeeded(f.data);
   assert.equal(f.snapshot(), after);
@@ -205,9 +212,9 @@ test("non-macOS profiles keep their existing shortcuts", () => {
     const f = fixture(platform),
       before = f.snapshot();
     f.versioner.migrateIfNeeded(f.data);
-    assert.equal(JSON.stringify(f.data.filter(s => s.getID() !== "zen-new-easel").map(s => s.toJSONForm())), before);
+    assert.equal(JSON.stringify(JSON.parse(f.snapshot()).filter(s => s.id !== "zen-new-easel")), before);
     assert.equal(f.byId("zen-new-easel").toDisplayString(), "Ctrl+⇧+E");
-    assert.equal(f.version, 26);
+    assert.equal(f.version, 27);
   }
 });
 
@@ -274,9 +281,9 @@ test("version 24 upgrades add Easel without resetting later user shortcut edits"
   f.data.push(f.make("zen-split-view-close-pane", "-", {ctrl:true,shift:true}, "cmd_zenSplitViewClosePane"));
   const before = f.snapshot();
   f.versioner.migrateIfNeeded(f.data);
-  assert.equal(JSON.stringify(f.data.filter(s => s.getID() !== "zen-new-easel").map(s => s.toJSONForm())), before);
+  assert.equal(JSON.stringify(JSON.parse(f.snapshot()).filter(s => s.id !== "zen-new-easel")), before);
   assert.equal(f.byId("zen-new-easel").toDisplayString(), "⌃ ⇧ E");
-  assert.equal(f.version, 26);
+  assert.equal(f.version, 27);
 });
 
 test("old Easel draft version 24 receives Arc defaults and retains its Easel customization", () => {
@@ -331,4 +338,90 @@ test("split label migration preserves non-default and disabled bindings", () => 
       assert.deepEqual(split.toJSONForm(), before);
     }
   }
+});
+
+test("version 27 adds Arc's remaining macOS shortcuts and moves the Zen keys on them", () => {
+  // A version-23 profile runs every Arc migration, 24 through 27.
+  const f = fixture("macosx", 23);
+  // Stock state of the keys that version 27 moves.
+  const rows = [
+    ["key_openDownloads", "j", { accel: true }, "Tools:Downloads"],
+    ["zen-library-toggle", "l", { alt: true, shift: true }, "cmd_zenToggleLibrary"],
+    ["key_screenshot", "s", { accel: true, shift: true }, "Browser:Screenshot"],
+    ["key_savePage", "s", { accel: true, alt: true, shift: true }, "Browser:SavePage"],
+    ["viewBookmarksSidebarKb", "b", { accel: true }, ""],
+    ["key_viewInfo", "i", { accel: true }, "View:PageInfo"],
+    ["key_viewSource", "u", { accel: true }, "View:PageSource"],
+    ["key_search2", "f", { accel: true, alt: true }, "Tools:Search"],
+    ["key_inspector", "l", { accel: true, alt: true }, ""],
+    ["key_inspectorMac", "l", { accel: true, shift: true }, ""],
+    ["key_webconsole", "k", { accel: true, alt: true }, ""],
+    ["key_browserConsole", "j", { accel: true, shift: true }, ""],
+    ["key_responsiveDesignMode", "m", { accel: true, alt: true }, ""],
+  ];
+  f.data.splice(0, f.data.length);
+  f.data.push(...defaults.map(row => f.make(...row)), ...rows.map(row => f.make(...row)));
+  f.versioner.migrateIfNeeded(f.data);
+  assert.equal(f.version, 27);
+  const expected = {
+    "zen-jump-to-selection": "⌘ J",
+    key_openDownloads: "⌘ ⇧ J",
+    "zen-library-toggle": "⌘ ⇧ L",
+    key_screenshot: "⌘ ⇧ 2",
+    key_savePage: "⌘ ⇧ S",
+    "zen-format-bold": "⌘ B",
+    "zen-format-italic": "⌘ I",
+    "zen-format-underline": "⌘ U",
+    viewBookmarksSidebarKb: "",
+    key_viewInfo: "",
+    key_viewSource: "",
+    "zen-find-and-replace": "⌘ ⌥ F",
+    key_search2: "",
+    key_inspector: "⌘ ⌥ C",
+    key_inspectorMac: "",
+    key_webconsole: "⌘ ⌥ J",
+    key_browserConsole: "⌘ ⌥ ⇧ J",
+    key_responsiveDesignMode: "⌘ ⌥ ⇧ M",
+    "zen-minimize-all-windows": "⌘ ⌥ M",
+    "zen-reveal-sidebar": "⌃ ␣",
+    "zen-undo-close-tab": "⌘ Z",
+    "zen-copy-url-quote": "⌃ ⌘ ⇧ C",
+    "zen-paste-and-match-style": "⌘ ⇧ V",
+  };
+  for (const [id, display] of Object.entries(expected)) {
+    assert.equal(f.byId(id).toDisplayString(), display, id);
+  }
+  assert.equal(f.byId("zen-toggle-pin-tab").toDisplayString(), "⌘ D");
+  assert.equal(f.byId("zen-toggle-toolbar").toDisplayString(), "⌘ ⇧ D");
+  assert.equal(f.byId("zen-new-unsynced-window").toDisplayString(), "⌃ ⌘ N");
+  const bound = f.data.map(s => s.toDisplayString()).filter(Boolean);
+  assert.deepEqual(bound.filter((d, i) => bound.indexOf(d) !== i), []);
+});
+
+test("version 27 leaves a customized or occupied shortcut and its partner alone", () => {
+  const f = fixture("macosx", 26);
+  f.data.splice(0, f.data.length);
+  f.data.push(
+    f.make("key_openDownloads", "j", { accel: true, alt: true, shift: true }, "Tools:Downloads"),
+    f.make("key_screenshot", "s", { accel: true, shift: true }, "Browser:Screenshot"),
+    f.make("key_savePage", "s", { accel: true, alt: true, shift: true }, "Browser:SavePage"),
+    // Someone put their own command on ⌃Space.
+    f.make("my-launcher", " ", { ctrl: true }, "cmd_mine"),
+  );
+  // Screenshot customized away from its default: Save Page As stays put.
+  f.byId("key_screenshot").setNewBinding("x");
+  f.versioner.migrateIfNeeded(f.data);
+  assert.equal(f.byId("key_openDownloads").toDisplayString(), "⌘ ⌥ ⇧ J");
+  assert.equal(f.byId("zen-jump-to-selection").toDisplayString(), "");
+  assert.equal(f.byId("key_savePage").toDisplayString(), "⌘ ⌥ ⇧ S");
+  assert.equal(f.byId("zen-reveal-sidebar").toDisplayString(), "");
+  assert.equal(f.byId("my-launcher").toDisplayString(), "⌃ ␣");
+});
+
+test("non-macOS profiles get no version 27 shortcuts", () => {
+  const f = fixture("linux", 26);
+  f.versioner.migrateIfNeeded(f.data);
+  assert.equal(f.version, 27);
+  assert.equal(f.byId("zen-reveal-sidebar"), undefined);
+  assert.equal(f.byId("zen-undo-close-tab"), undefined);
 });

@@ -608,6 +608,7 @@ window.gZenCompactModeManager = {
   },
 
   toggle(ignoreHover = false) {
+    this._keyboardCollapsed = false;
     // Only ignore the next hover when we are enabling compact mode
     this._ignoreNextHover = ignoreHover && !this.preference;
     return (this.preference = !this.preference);
@@ -621,6 +622,57 @@ window.gZenCompactModeManager = {
 
   toggleSidebar() {
     this.sidebar.toggleAttribute("zen-user-show");
+  },
+
+  /**
+   * ⌃Space: what moving the pointer to the screen edge does. With the
+   * sidebar hidden (compact mode) it shows the floating sidebar, and hides it
+   * again on the next ⌃Space, Escape, or a click in the page. With the
+   * sidebar docked it hides the sidebar, and the next ⌃Space docks it again.
+   */
+  revealSidebarFromKeyboard() {
+    if (!this.preference) {
+      this.toggle(true);
+      // Remember that ⌃Space hid the docked sidebar, so it docks it again.
+      this._keyboardCollapsed = true;
+      return;
+    }
+    if (this._keyboardCollapsed) {
+      this._hideKeyboardRevealedSidebar();
+      this.toggle(true);
+      return;
+    }
+    if (this.isSidebarPotentiallyOpen() && !this.sidebar.hasAttribute("zen-has-empty-tab")) {
+      this._hideKeyboardRevealedSidebar();
+      return;
+    }
+    this.sidebar.setAttribute("zen-user-show", "true");
+    const hide = event => {
+      if (event.type === "keydown" && event.key !== "Escape") {
+        return;
+      }
+      if (event.type === "mousedown" && this.sidebar.contains(event.target)) {
+        return;
+      }
+      this._hideKeyboardRevealedSidebar();
+    };
+    this._keyboardRevealCleanup?.();
+    const tabpanels = document.getElementById("tabbrowser-tabpanels");
+    window.addEventListener("keydown", hide, true);
+    tabpanels.addEventListener("mousedown", hide, true);
+    this._keyboardRevealCleanup = () => {
+      window.removeEventListener("keydown", hide, true);
+      tabpanels.removeEventListener("mousedown", hide, true);
+      this._keyboardRevealCleanup = null;
+    };
+  },
+
+  _hideKeyboardRevealedSidebar() {
+    this._keyboardRevealCleanup?.();
+    this.sidebar.removeAttribute("zen-user-show");
+    if (this.sidebar.hasAttribute("zen-has-hover")) {
+      this._setElementExpandAttribute(this.sidebar, false);
+    }
   },
 
   get hideAfterHoverDuration() {

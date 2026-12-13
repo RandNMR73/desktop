@@ -385,3 +385,15 @@ zen-key-find-selection = Find Selection
 
 zen-new-easel-shortcut = New Easel
 zen-split-view-shortcut-close-pane = Close Current Split View Pane
+zen-reveal-sidebar-shortcut = Show or Hide Sidebar (like hovering the edge)
+zen-copy-url-quote-shortcut = Copy URL as Quote
+zen-undo-close-tab-shortcut = Undo Closed Tab
+zen-search-tabs-shortcut = Search Tabs
+zen-jump-to-selection-shortcut = Jump to Selection
+zen-find-and-replace-shortcut = Find and Replace
+zen-paste-and-match-style-shortcut = Paste and Match Style
+zen-minimize-all-windows-shortcut = Minimize All Windows
+zen-toggle-toolbar-shortcut = Show or Hide Toolbar
+zen-format-bold-shortcut = Bold
+zen-format-italic-shortcut = Italic
+zen-format-underline-shortcut = Underline
