@@ -467,15 +467,15 @@ class KeyShortcut {
     let keyName = this.#key;
     let modifiers = this.#modifiers;
 
-    // macOS Control+Shift shortcuts match the produced punctuation character.
-    // Keep the saved/displayed base key (e.g. minus), but register underscore.
-    // Command shortcuts use Cocoa's separate key-equivalent normalization.
+    // On macOS a Shift shortcut matches the character Shift produces: ⇧⌘2
+    // arrives as "@" and ⌃⇧- as "_", never as the base key. Keep the
+    // saved/displayed base key (e.g. 2), but register the shifted symbol.
+    // Option changes the produced character too, so those keep the base key.
     if (
       AppConstants.platform === "macosx" &&
-      modifiers.control &&
       modifiers.shift &&
-      !modifiers.accel &&
-      !modifiers.meta
+      !modifiers.alt &&
+      (modifiers.control || modifiers.accel || modifiers.meta)
     ) {
       keyName = KeyShortcut.SHIFTED_SYMBOLS[keyName] ?? keyName;
     }

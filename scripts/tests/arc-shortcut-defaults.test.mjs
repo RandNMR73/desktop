@@ -231,7 +231,7 @@ test("repairs the earlier overlay that incorrectly split neighboring tabs", () =
   assert.equal(f.byId("zen-new-empty-split-view").toDisplayString(), "⌃ ⇧ =");
 });
 
-test("macOS Control-Shift punctuation registers the produced key without changing its label", () => {
+test("macOS Shift punctuation registers the produced key without changing its label", () => {
   const f = fixture();
   f.versioner.migrateIfNeeded(f.data);
   const shortcut = f.byId("zen-split-view-close-pane");
@@ -244,17 +244,22 @@ test("macOS Control-Shift punctuation registers the produced key without changin
   assert.equal(attributes.get("modifiers"), "control,shift");
   assert.equal(shortcut.getKeyName(), "-");
   assert.equal(shortcut.toDisplayString(), "⌃ ⇧ -");
-  for (const mods of [
-    { ctrl: true },
-    { accel: true, shift: true },
-    { meta: true, shift: true },
-  ]) {
-    f.make("custom", "-", mods).replaceWithChild({
-      setAttribute: (key, value) => attributes.set(key, value),
-      removeAttribute: (key) => attributes.delete(key),
+  const emit = (key, mods) => {
+    f.make("custom", key, mods).replaceWithChild({
+      setAttribute: (name, value) => attributes.set(name, value),
+      removeAttribute: (name) => attributes.delete(name),
     });
-    assert.equal(attributes.get("key"), "-");
-  }
+    return [attributes.get("key"), attributes.get("modifiers")];
+  };
+  // Cocoa delivers ⇧⌘- as "_" and ⇧⌘2 as "@"; the base key never matches.
+  assert.deepEqual(emit("-", { accel: true, shift: true }), ["_", "accel,shift"]);
+  assert.equal(emit("-", { meta: true, shift: true })[0], "_");
+  assert.deepEqual(emit("2", { accel: true, shift: true }), ["@", "accel,shift"]);
+  assert.deepEqual(emit("/", { accel: true, shift: true }), ["?", "accel,shift"]);
+  // Without Shift, with Option, or for letters, the base key is registered.
+  assert.equal(emit("-", { ctrl: true })[0], "-");
+  assert.equal(emit("]", { accel: true, alt: true, shift: true })[0], "]");
+  assert.equal(emit("s", { accel: true, shift: true })[0].toLowerCase(), "s");
 });
 
 
@@ -391,6 +396,13 @@ test("version 27 adds Arc's remaining macOS shortcuts and moves the Zen keys on 
   for (const [id, display] of Object.entries(expected)) {
     assert.equal(f.byId(id).toDisplayString(), display, id);
   }
+  // ⇧⌘2 reaches the keyset as "@", so that is the key that must be registered.
+  const shot = new Map();
+  f.byId("key_screenshot").replaceWithChild({
+    setAttribute: (name, value) => shot.set(name, value),
+    removeAttribute: (name) => shot.delete(name),
+  });
+  assert.equal(shot.get("key"), "@");
   assert.equal(f.byId("zen-toggle-pin-tab").toDisplayString(), "⌘ D");
   assert.equal(f.byId("zen-toggle-toolbar").toDisplayString(), "⌘ ⇧ D");
   assert.equal(f.byId("zen-new-unsynced-window").toDisplayString(), "⌃ ⌘ N");
