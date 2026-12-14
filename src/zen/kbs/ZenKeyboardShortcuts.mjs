@@ -1889,7 +1889,10 @@ window.gZenKeyboardShortcutsManager = {
       keyset.innerHTML = "";
 
       for (let key of this._currentShortcutList) {
-        if (key.isInternal()) {
+        // Developer tools keys are rebound in place on DevTools' own <key>
+        // elements, which carry its listeners. A plain copy here would take
+        // the keystroke first and do nothing.
+        if (key.isInternal() || key.getGroup() == "devTools") {
           continue;
         }
         let child = key.toXHTMLElement(browser);
