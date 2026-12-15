@@ -78,7 +78,7 @@ diff --git a/gfx/wr/webrender/src/scene_building.rs b/gfx/wr/webrender/src/scene
 +           composite_ops.filter_datas.is_empty() &&
 +           self.spatial_tree.is_root_coord_system(spatial_node_index) &&
 +           clip_chain_id.map_or(true, |id| {
-+               !self.clip_tree_builder.clip_chain_has_complex_clips(id, &self.interners.clip)
++               !self.clip_tree_builder.clip_chain_has_complex_clips(id, &self.scene_stores.clips)
 +           });
 +        let opacity_only = composite_ops.filters.len() == 1 &&
 +            matches!(composite_ops.filters[0], Filter::Opacity(..));
