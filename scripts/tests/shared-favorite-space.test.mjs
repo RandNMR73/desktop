@@ -21,7 +21,21 @@ function fixture(selected = tab("old", { favorite: true })) {
   const context = vm.createContext({
     window, gBrowser: browser, ZenSpaceSwitchQueue, spaceTransitionOffset,
     Services: { prefs: { getBoolPref: () => false } },
-    ChromeUtils: { defineESModuleGetters() {}, defineLazyGetter() {} },
+    ChromeUtils: {
+      defineESModuleGetters(lazy, modules) {
+        // Space lock ships disabled (zen.spaces.lock.enabled=false), so no
+        // Space reports itself locked, matching ZenSpaceLock.isLocked.
+        if ("ZenSpaceLock" in modules) {
+          lazy.ZenSpaceLock = {
+            get supported() {
+              return context.Services.prefs.getBoolPref("zen.spaces.lock.enabled", false);
+            },
+            isLocked(space) { return this.supported && !!space?.locked; },
+          };
+        }
+      },
+      defineLazyGetter() {},
+    },
     gZenGlanceManager: { getTabOrGlanceParent: t => t.parentTab ?? t },
     gZenUIManager: { testingEnabled: false },
   });

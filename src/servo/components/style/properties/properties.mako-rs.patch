@@ -1,8 +1,8 @@
 diff --git a/servo/components/style/properties/properties.mako.rs b/servo/components/style/properties/properties.mako.rs
-index 3f9bdd104628cd369a5e83a1c624c0f9675584f4..41a4167c556c716d3c844767ebe67480a2c27d82 100644
+index 90d83da..1c4a4ad 100644
 --- a/servo/components/style/properties/properties.mako.rs
 +++ b/servo/components/style/properties/properties.mako.rs
-@@ -2247,7 +2247,20 @@ impl<'a> StyleBuilder<'a> {
+@@ -2264,7 +2264,20 @@ impl<'a> StyleBuilder<'a> {
          let reset_style = device.default_computed_values();
          let inherited_style = parent_style.unwrap_or(reset_style);
  
@@ -24,7 +24,7 @@ index 3f9bdd104628cd369a5e83a1c624c0f9675584f4..41a4167c556c716d3c844767ebe67480
          Self {
              device,
              stylist,
-@@ -2270,12 +2283,21 @@ impl<'a> StyleBuilder<'a> {
+@@ -2287,12 +2300,21 @@ impl<'a> StyleBuilder<'a> {
              % if style_struct.inherited:
              ${style_struct.ident}: StyleStructRef::Borrowed(inherited_style.get_${style_struct.name_lower}()),
              % else:
@@ -47,13 +47,3 @@ index 3f9bdd104628cd369a5e83a1c624c0f9675584f4..41a4167c556c716d3c844767ebe67480
      /// NOTE(emilio): This is done so we can compute relative units with respect
      /// to the parent style, but all the early properties / writing-mode / etc
      /// are already set to the right ones on the kid.
-@@ -2353,7 +2375,8 @@ impl<'a> StyleBuilder<'a> {
-         self.${property.style_struct.ident}.mutate()
-             .copy_${property.ident}_from(inherited_struct);
-     }
--    % else:
-+    % endif
-+    % if property.style_struct.inherited or property.name in PropertyRestrictions.highlight(data):
-     /// Reset `${property.ident}` to the initial value.
-     #[allow(non_snake_case)]
-     pub fn reset_${property.ident}(&mut self) {

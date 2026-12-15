@@ -110,7 +110,33 @@ function fixture(dismissed = false, modeEvents = false, little = {}) {
       queries++;
     },
   };
+  // Chrome-window DOM pieces used by setup outside the command bar itself
+  // (upstream's acrylic underlay behind the expanded URL bar).
+  const xulElement = (tag) => {
+    const attributes = new Map();
+    return {
+      tagName: tag,
+      id: "",
+      style: {},
+      setAttribute: (k, v) => attributes.set(k, String(v)),
+      removeAttribute: (k) => attributes.delete(k),
+      hasAttribute: (k) => attributes.has(k),
+      getAttribute: (k) => attributes.get(k) ?? null,
+      append() {},
+      remove() {},
+      addEventListener() {},
+    };
+  };
+  class Observer {
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe() {}
+    disconnect() {}
+  }
   const context = vm.createContext({
+    MutationObserver: Observer,
+    ResizeObserver: Observer,
     HistoryURLPresentation,
     SavedSitePresentation,
     SiteSearchMenu,
@@ -140,9 +166,10 @@ function fixture(dismissed = false, modeEvents = false, little = {}) {
       documentElement: {
         hasAttribute: name => name === "zen-little-window" && !!little.attribute,
       },
-      getElementById: () => ({ hidden: false, prepend() {}, addEventListener() {}, setAttribute() {}, doCommand() {},
+      getElementById: () => ({ hidden: false, prepend() {}, append() {}, addEventListener() {}, setAttribute() {}, doCommand() {},
         style: { removeProperty() {}, setProperty() {} } }),
       createElementNS: element,
+      createXULElement: xulElement,
       l10n: {
         setAttributes(input) {
           input.placeholder = "Search or Enter URL…";
@@ -163,6 +190,11 @@ function fixture(dismissed = false, modeEvents = false, little = {}) {
     },
     window: {
       devicePixelRatio: 2,
+      MutationObserver: Observer,
+      ResizeObserver: Observer,
+      windowUtils: {
+        getBoundsWithoutFlushing: () => ({ top: 0, left: 0, width: 0, height: 0 }),
+      },
       _zenLittleWindow: !!little.startup,
       _zenLittleWindowInput: !!little.input,
       addEventListener(name, callback) { windowEvents.set(name, callback); },

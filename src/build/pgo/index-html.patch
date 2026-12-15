@@ -1,4 +1,5 @@
 diff --git a/build/pgo/index.html b/build/pgo/index.html
+index 0d9ad51..214c9f5 100644
 --- a/build/pgo/index.html
 +++ b/build/pgo/index.html
 @@ -8,6 +8,9 @@
@@ -10,11 +11,11 @@ diff --git a/build/pgo/index.html b/build/pgo/index.html
 +  var speedometer3Timeout = 20 * 60 * 1000;
    var hasExtendedCorpus =
      new URLSearchParams(location.search).get("extendedCorpus") == "true";
-
-@@ -19,6 +22,60 @@
-     });
+ 
+@@ -36,6 +39,60 @@
+     return window;
    }
-
+ 
 +  // Speedometer's progress counter can lag its final result. Check the actual
 +  // iteration/suite/step records, and only the suites enabled by default.
 +  function speedometerCompletion(w) {
@@ -72,60 +73,84 @@ diff --git a/build/pgo/index.html b/build/pgo/index.html
    /**
     * An item in the PGO training corpus
     */
-@@ -26,21 +83,54 @@
+@@ -43,6 +100,8 @@
      url;
      timeout;
-
--    constructor(url, timeout = defaultTimeout) {
-+    constructor(url, timeout = defaultTimeout, isDone = null) {
+     waitFor;
++    isDone;
++    result;
+ 
+     /**
+      * @param {string} url URL to open.
+@@ -51,14 +110,22 @@
+      *   event, "report" for a perf-reftest-singleton calling tpRecordTime,
+      *   "benchmark" for a completion message posted by the benchmark, or
+      *   "timeout" to always wait for the full timeout.
++     * @param {Function} [isDone] Polls the (same-origin) item window and returns
++     *   a completion record once the benchmark has fully finished. Used instead
++     *   of waitFor for items whose results gate the PGO training.
+      */
+-    constructor(url, timeout = defaultTimeout, waitFor = "load") {
++    constructor(url, timeout = defaultTimeout, waitFor = "load", isDone = null) {
        this.url = url;
        this.timeout = timeout;
+       this.waitFor = waitFor;
 +      this.isDone = isDone;
      }
-
+ 
      async run() {
-       var subWindow = window.open(this.url);
--
--      // Prevent the perf-reftest-singletons from calling alert()
--      subWindow.tpRecordTime = function () {};
--
--      // Wait until the timeout is finished
--      await waitTimeout(this.timeout);
--
--      subWindow.close();
-+      if (!subWindow) throw new Error(`Training window did not open: ${this.url}`);
++      if (this.isDone) {
++        this.result = await this.runUntilDone();
++        return "done";
++      }
+       let finished;
+       let completed = new Promise(resolve => {
+         finished = resolve;
+@@ -96,6 +163,55 @@
+         ? "timeout"
+         : "done";
+     }
++
++    // Benchmarks run several times slower in an instrumented build, so a
++    // fixed timeout cuts them off partway. Train on the whole suite: wait for
++    // the benchmark to report completion, bounded by the timeout.
++    async runUntilDone() {
++      var subWindow = window.open(this.url);
++      if (!subWindow) {
++        throw new Error(`Training window did not open: ${this.url}`);
++      }
 +      let observedDocument, pageError;
 +      const onError = event => {
-+        pageError = String(event.message || event.reason?.message || event.reason ||
-+          "Speedometer page resource failed").slice(0, 1000);
++        pageError = String(
++          event.message ||
++            event.reason?.message ||
++            event.reason ||
++            "Speedometer page resource failed"
++        ).slice(0, 1000);
 +      };
 +      try {
 +        // Prevent the perf-reftest-singletons from calling alert()
 +        subWindow.tpRecordTime = function () {};
-+        if (this.isDone) {
-+          // Benchmarks run several times slower in an instrumented build, so a
-+          // fixed timeout cuts them off partway. Train on the whole suite: wait
-+          // for the benchmark to report completion, bounded by the timeout.
-+          let deadline = Date.now() + this.timeout;
-+          while (Date.now() < deadline) {
-+            await waitTimeout(1000);
-+            if (subWindow.closed) throw new Error("Speedometer window closed before completion");
-+            if (observedDocument !== subWindow.document) {
-+              observedDocument = subWindow.document;
-+              subWindow.addEventListener("error", onError, true);
-+              subWindow.addEventListener("unhandledrejection", onError);
-+            }
-+            if (pageError) throw new Error(pageError);
-+            const done = this.isDone(subWindow);
-+            if (done) {
-+              return done;
-+            }
++        let deadline = Date.now() + this.timeout;
++        while (Date.now() < deadline) {
++          await waitTimeout(1000);
++          if (subWindow.closed) {
++            throw new Error("Speedometer window closed before completion");
 +          }
-+          throw new Error("Speedometer training timed out");
-+        } else {
-+          // Wait until the timeout is finished
-+          await waitTimeout(this.timeout);
++          if (observedDocument !== subWindow.document) {
++            observedDocument = subWindow.document;
++            subWindow.addEventListener("error", onError, true);
++            subWindow.addEventListener("unhandledrejection", onError);
++          }
++          if (pageError) {
++            throw new Error(pageError);
++          }
++          const done = this.isDone(subWindow);
++          if (done) {
++            return done;
++          }
 +        }
++        throw new Error("Speedometer training timed out");
 +      } finally {
 +        if (observedDocument) {
 +          subWindow.removeEventListener("error", onError, true);
@@ -133,43 +158,56 @@ diff --git a/build/pgo/index.html b/build/pgo/index.html
 +        }
 +        subWindow.close();
 +      }
-     }
++    }
    }
-
-@@ -122,9 +212,12 @@
-   // Add items that needs longer timeouts
-   items.push(
-     new Item("webkit/PerformanceTests/Speedometer/index.html", extendedTimeout),
+ 
+   // Tell profileserver.py how long an item took and whether it signalled
+@@ -228,10 +344,13 @@
+       extendedTimeout,
+       "benchmark"
+     ),
 +    // Served from this origin (not the port 8000 copy) so completion is
 +    // observable.
      new Item(
 -      "http://localhost:8000/index.html?startAutomatically=true",
--      extendedTimeout
+-      extendedTimeout,
+-      "benchmark"
 +      "webkit/PerformanceTests/Speedometer3/index.html?startAutomatically=true",
 +      speedometer3Timeout,
++      "benchmark",
 +      speedometerCompletion
      ),
      new Item(
        "webkit/PerformanceTests/webaudio/index.html?raptor&rendering-buffer-length=30",
-@@ -143,10 +236,25 @@
+@@ -253,12 +372,35 @@
    }
-
+ 
    window.onload = async function () {
 -    for (let item of items) {
--      await item.run();
--    }
--    Quitter.quit();
+-      let start = performance.now();
+-      let outcome = await item.run();
+-      await reportItem(item, start, outcome);
 +    let speedometer = null;
 +    let record;
 +    try {
 +      for (let item of items) {
-+        const result = await item.run();
-+        if (item.isDone) speedometer = result;
++        let start = performance.now();
++        let outcome = await item.run();
++        await reportItem(item, start, outcome);
++        if (item.isDone) {
++          speedometer = item.result;
++        }
 +      }
-+      if (!speedometer) throw new Error("Speedometer completion is missing");
++      if (!speedometer) {
++        throw new Error("Speedometer completion is missing");
++      }
 +      record = { status: "complete", speedometer };
 +    } catch (error) {
-+      record = { status: "failed", speedometer, error: String(error).slice(0, 1000) };
++      record = {
++        status: "failed",
++        speedometer,
++        error: String(error).slice(0, 1000),
++      };
 +    }
 +    try {
 +      await reportTraining(record);
@@ -177,7 +215,8 @@ diff --git a/build/pgo/index.html b/build/pgo/index.html
 +      console.error("PGO training report failed", error);
 +    } finally {
 +      Quitter.quit();
-+    }
+     }
+-    Quitter.quit();
    };
-
+ 
    for (let item of items) {

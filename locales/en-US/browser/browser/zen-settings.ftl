@@ -18,7 +18,14 @@ zen-settings-window-pane-search = Search
 zen-settings-window-pane-language = Language
 zen-settings-window-pane-shortcuts = Shortcuts
 zen-settings-window-pane-advanced = Advanced
+zen-settings-window-filter =
+    .placeholder = Search
+zen-settings-window-filter-results = Search Results
+zen-settings-window-filter-no-results = No settings match your search.
+zen-settings-window-filter-more = Search in More Settings
 zen-settings-window-link-privacy = Privacy & Security
+zen-settings-window-link-passwords = Passwords & Autofill
+zen-settings-window-link-permissions = Permissions
 zen-settings-window-link-accessibility = Accessibility
 zen-settings-window-link-mods = Mods
 zen-settings-window-link-more = More Settings
@@ -42,6 +49,12 @@ zen-settings-window-download-location-ask =
     .label = Ask every time
 zen-settings-window-download-location-picker = Choose Download Folder
 
+zen-settings-window-updates-header = Updates
+zen-settings-window-update-version = Version { $version }
+zen-settings-window-update-check = Check for Updates…
+zen-settings-window-update-history = Update history
+zen-settings-window-update-history-button = Show…
+
 ## Appearance
 
 zen-settings-window-layout-header = Layout
@@ -52,6 +65,8 @@ zen-settings-window-layout-collapsed = Collapsed sidebar
 zen-settings-window-tabs-right = Show tabs on the right
 zen-settings-window-newtab-button = Show the new tab button in the tab list
 zen-settings-window-newtab-button-top = Keep the new tab button above the tabs
+zen-settings-window-toolbar-tint = Tint pane toolbars with the page color
+zen-settings-window-toolbar-tint-description = In split view, each pane’s toolbar takes the color of its page.
 zen-settings-window-backdrop-header = Window
 zen-settings-window-backdrop = Window backdrop
 zen-settings-window-backdrop-description = The material Windows draws behind { -brand-short-name }’s windows
@@ -84,6 +99,10 @@ zen-settings-window-tabs-ctrl-tab-ignore-essentials = Skip Essentials
 zen-settings-window-pinned-header = Pinned Tabs
 zen-settings-window-pinned-restore = Restore pinned tabs to their pinned page on startup
 zen-settings-window-pinned-separate-essentials = Keep separate Essentials for each container
+zen-settings-window-integrations-header = Integrations
+zen-settings-window-integrations-enabled = Show live previews when hovering pinned tabs and Essentials
+zen-settings-window-integrations-calendar = Today’s events on Google Calendar tabs
+zen-settings-window-integrations-gmail = Unread mail on Gmail tabs
 zen-settings-window-spaces-header = Spaces
 zen-settings-window-spaces-sync-pinned-only = Only sync pinned tabs between windows
 zen-settings-window-spaces-force-container = Switch to the space where a container is set as default when opening container tabs
@@ -116,7 +135,6 @@ zen-settings-window-little-global-shortcut = Open Little { -brand-short-name } w
 # Variables:
 #   $shortcut (String): the keyboard shortcut, e.g. ⌥⌘N
 zen-settings-window-little-global-shortcut-key = Open Little { -brand-short-name } when I press { $shortcut } in any app
-zen-settings-window-little-trigger = Open Little { -brand-short-name } when clicking on links with { $shortcut } held
 zen-settings-window-little-external-links = Links from other apps open in Little { -brand-short-name }
 zen-settings-window-glance-header = Glance
 zen-settings-window-glance-description = Glance opens a link in a preview on top of the current tab. It’s perfect for quick lookups.
@@ -247,4 +265,5 @@ zen-settings-window-window-header = Window
 zen-settings-window-haptic-feedback = Haptic feedback when reordering tabs
 zen-settings-window-drag-from-content = Drag the window from the top of the page
 zen-settings-window-compact-flash-popup = Briefly show the toolbar when switching tabs in compact mode
+zen-settings-window-performance-header = Performance
 zen-settings-window-more-settings = More Settings…

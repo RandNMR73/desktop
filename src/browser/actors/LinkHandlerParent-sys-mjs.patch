@@ -1,23 +1,26 @@
 diff --git a/browser/actors/LinkHandlerParent.sys.mjs b/browser/actors/LinkHandlerParent.sys.mjs
+index 0bc4b10..2ac9cdc 100644
 --- a/browser/actors/LinkHandlerParent.sys.mjs
 +++ b/browser/actors/LinkHandlerParent.sys.mjs
-@@ -104,6 +104,6 @@
-         if (!aMsg.data.isRichIcon) {
+@@ -103,7 +103,7 @@ export class LinkHandlerParent extends JSWindowActorParent {
+ 
+         if (aMsg.data.isTabIcon) {
            let tab = gBrowser.getTabForBrowser(browser);
 -          if (tab.hasAttribute("busy")) {
 +          if (tab?.hasAttribute("busy")) {
              tab.setAttribute("pendingicon", "true");
            }
          }
-@@ -164,6 +164,6 @@
+@@ -163,7 +163,7 @@ export class LinkHandlerParent extends JSWindowActorParent {
+ 
    clearPendingIcon(gBrowser, aBrowser) {
      let tab = gBrowser.getTabForBrowser(aBrowser);
 -    tab.removeAttribute("pendingicon");
 +    tab?.removeAttribute("pendingicon");
    }
-
+ 
    async setIconFromLink(
-@@ -248,20 +248,41 @@
+@@ -249,20 +249,41 @@ export class LinkHandlerParent extends JSWindowActorParent {
          return;
        }
      }
@@ -72,4 +75,4 @@ diff --git a/browser/actors/LinkHandlerParent.sys.mjs b/browser/actors/LinkHandl
 +        .catch(console.error);
      }
  
-     if (!isRichIcon) {
+     if (isTabIcon) {

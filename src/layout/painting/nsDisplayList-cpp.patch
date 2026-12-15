@@ -1,15 +1,8 @@
 diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.cpp
+index f1878db..0420575 100644
 --- a/layout/painting/nsDisplayList.cpp
 +++ b/layout/painting/nsDisplayList.cpp
-@@ -24,6 +24,7 @@
- #include "UnitTransforms.h"
- #include "gfxContext.h"
- #include "gfxMatrix.h"
-+#include "gfxPlatform.h"
- #include "gfxUtils.h"
- #include "imgIContainer.h"
- #include "mozilla/AnimationPerformanceWarning.h"
-@@ -58,8 +59,10 @@
+@@ -60,8 +60,10 @@
  #include "mozilla/UniquePtr.h"
  #include "mozilla/ViewportFrame.h"
  #include "mozilla/ViewportUtils.h"
@@ -20,7 +13,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  #include "mozilla/dom/PerformanceContainerTiming.h"
  #include "mozilla/dom/PerformanceMainThread.h"
  #include "mozilla/dom/RemoteBrowser.h"
-@@ -2867,6 +2870,27 @@ void nsDisplayContainer::UpdateBounds(nsDisplayListBuilder* aBuilder) {
+@@ -2906,6 +2908,21 @@ void nsDisplayContainer::UpdateBounds(nsDisplayListBuilder* aBuilder) {
        mChildren.GetClippedBoundsWithRespectToASR(aBuilder, mActiveScrolledRoot);
  }
  
@@ -30,25 +23,19 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
 +                                         const gfx::DeviceColor* aDeviceColor)
 +    : nsPaintedDisplayItem(aBuilder, aFrame),
 +      mColor(aDeviceColor ? *aDeviceColor : ToDeviceColor(aColor)),
-+      mBounds(aBounds),
-+      mUniformColor(aColor) {
++      mBounds(aBounds) {
 +  NS_ASSERTION(mColor.a > 0.0f, "Don't create invisible nsDisplaySolidColors!");
 +  MOZ_COUNT_CTOR(nsDisplaySolidColor);
 +}
 +
-+Maybe<nscolor> nsDisplaySolidColor::IsUniform(nsDisplayListBuilder*) const {
-+  return gfxPlatform::UsesNativeDisplayP3() ? Nothing() : Some(mUniformColor);
-+}
-+
 +void nsDisplaySolidColor::OverrideColor(nscolor aColor) {
-+  mUniformColor = aColor;
 +  mColor = ToDeviceColor(aColor);
 +}
 +
  nsRect nsDisplaySolidColor::GetBounds(nsDisplayListBuilder* aBuilder,
                                        bool* aSnap) const {
    *aSnap = true;
-@@ -2875,38 +2899,48 @@ nsRect nsDisplaySolidColor::GetBounds(nsDisplayListBuilder* aBuilder,
+@@ -2914,38 +2931,48 @@ nsRect nsDisplaySolidColor::GetBounds(nsDisplayListBuilder* aBuilder,
  
  void nsDisplaySolidColor::Paint(nsDisplayListBuilder* aBuilder,
                                  gfxContext* aCtx) {
@@ -104,7 +91,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  nsRect nsDisplaySolidColorRegion::GetBounds(nsDisplayListBuilder* aBuilder,
                                              bool* aSnap) const {
    *aSnap = true;
-@@ -2917,7 +2951,7 @@ void nsDisplaySolidColorRegion::Paint(nsDisplayListBuilder* aBuilder,
+@@ -2956,7 +2983,7 @@ void nsDisplaySolidColorRegion::Paint(nsDisplayListBuilder* aBuilder,
                                        gfxContext* aCtx) {
    int32_t appUnitsPerDevPixel = mFrame->PresContext()->AppUnitsPerDevPixel();
    DrawTarget* drawTarget = aCtx->GetDrawTarget();
@@ -113,7 +100,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
    for (auto iter = mRegion.RectIter(); !iter.Done(); iter.Next()) {
      Rect rect =
          NSRectToSnappedRect(iter.Get(), appUnitsPerDevPixel, *drawTarget);
-@@ -2940,7 +2974,7 @@ WebRenderCommandsResult nsDisplaySolidColorRegion::CreateWebRenderCommands(
+@@ -2979,7 +3006,7 @@ WebRenderCommandsResult nsDisplaySolidColorRegion::CreateWebRenderCommands(
          rect, mFrame->PresContext()->AppUnitsPerDevPixel());
      wr::LayoutRect r = wr::ToLayoutRect(layerRects);
      aBuilder.PushRect(r, r, !BackfaceIsHidden(), false, false,
@@ -122,7 +109,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
    }
  
    return Ok();
-@@ -3074,7 +3108,8 @@ static void SetBackgroundClipRegion(
+@@ -3117,7 +3144,8 @@ static void SetBackgroundClipRegion(
  static bool SpecialCutoutRegionCase(nsDisplayListBuilder* aBuilder,
                                      nsIFrame* aFrame,
                                      const nsRect& aBackgroundRect,
@@ -132,7 +119,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
    nsIContent* content = aFrame->GetContent();
    if (!content) {
      return false;
-@@ -3085,7 +3120,7 @@ static bool SpecialCutoutRegionCase(nsDisplayListBuilder* aBuilder,
+@@ -3128,7 +3156,7 @@ static bool SpecialCutoutRegionCase(nsDisplayListBuilder* aBuilder,
      return false;
    }
  
@@ -141,7 +128,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
      return true;
    }
  
-@@ -3093,7 +3128,7 @@ static bool SpecialCutoutRegionCase(nsDisplayListBuilder* aBuilder,
+@@ -3136,7 +3164,7 @@ static bool SpecialCutoutRegionCase(nsDisplayListBuilder* aBuilder,
    region.Sub(aBackgroundRect, *static_cast<nsRegion*>(cutoutRegion));
    region.MoveBy(aBuilder->ToReferenceFrame(aFrame));
    aList->AppendNewToTop<nsDisplaySolidColorRegion>(aBuilder, aFrame, region,
@@ -150,7 +137,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  
    return true;
  }
-@@ -3155,15 +3190,17 @@ static nsDisplayThemedBackground* CreateThemedBackground(
+@@ -3198,15 +3226,17 @@ static nsDisplayThemedBackground* CreateThemedBackground(
  
  static nsDisplayBackgroundColor* CreateBackgroundColor(
      nsDisplayListBuilder* aBuilder, nsIFrame* aFrame, nsIFrame* aSecondaryFrame,
@@ -171,7 +158,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  }
  
  static void DealWithWindowsAppearanceHacks(nsIFrame* aFrame,
-@@ -3228,17 +3265,18 @@ AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
+@@ -3277,17 +3307,18 @@ AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
    bool drawBackgroundColor = false;
    bool drawBackgroundImage = false;
    nscolor color = NS_RGBA(0, 0, 0, 0);
@@ -193,7 +180,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
      return AppendedBackgroundType::None;
    }
  
-@@ -3265,8 +3303,7 @@ AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
+@@ -3314,8 +3345,7 @@ AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
    // Even if we don't actually have a background color to paint, we may still
    // need to create an item for hit testing and we still need to create an item
    // for background-color animations.
@@ -203,7 +190,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
      EnsureBuildingDisplayList();
      Maybe<DisplayListClipState::AutoSaveRestore> clipState;
      nsRect bgColorRect = aBackgroundRect;
-@@ -3300,7 +3337,8 @@ AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
+@@ -3350,7 +3380,8 @@ AppendedBackgroundType nsDisplayBackgroundImage::AppendBackgroundItemsToTop(
  
      nsDisplayBackgroundColor* bgItem = CreateBackgroundColor(
          aBuilder, aFrame, aSecondaryReferenceFrame, bgColorRect, bgSC,
@@ -213,7 +200,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  
      if (bgItem) {
        bgItemList.AppendToTop(bgItem);
-@@ -4059,12 +4097,11 @@ WebRenderCommandsResult nsDisplayBackgroundColor::CreateWebRenderCommands(
+@@ -4124,12 +4155,11 @@ WebRenderCommandsResult nsDisplayBackgroundColor::CreateWebRenderCommands(
      wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
      const StackingContextHelper& aSc, RenderRootStateManager* aManager,
      nsDisplayListBuilder* aDisplayListBuilder) {
@@ -229,7 +216,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
      return Ok();
    }
  
-@@ -4096,10 +4133,10 @@ WebRenderCommandsResult nsDisplayBackgroundColor::CreateWebRenderCommands(
+@@ -4167,10 +4197,10 @@ WebRenderCommandsResult nsDisplayBackgroundColor::CreateWebRenderCommands(
          animationsId,
      };
      aBuilder.PushRectWithAnimation(r, r, !BackfaceIsHidden(),
@@ -242,16 +229,16 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
    }
  
    return Ok();
-@@ -4111,7 +4148,7 @@ void nsDisplayBackgroundColor::PaintWithClip(nsDisplayListBuilder* aBuilder,
-   MOZ_ASSERT(!HasBackgroundClipText());
+@@ -4183,7 +4213,7 @@ void nsDisplayBackgroundColor::PaintWithClip(nsDisplayListBuilder* aBuilder,
    MOZ_ASSERT(mBottomLayerClip != StyleBackgroundClip::BorderArea);
+   MOZ_ASSERT(mFrame->StyleBorder()->mBorderShape.IsNone());
  
 -  if (mColor == sRGBColor()) {
 +  if (mColor.a == 0.0f) {
      return;
    }
  
-@@ -4124,7 +4161,7 @@ void nsDisplayBackgroundColor::PaintWithClip(nsDisplayListBuilder* aBuilder,
+@@ -4196,7 +4226,7 @@ void nsDisplayBackgroundColor::PaintWithClip(nsDisplayListBuilder* aBuilder,
    int32_t A2D = mFrame->PresContext()->AppUnitsPerDevPixel();
    Rect bounds = ToRect(nsLayoutUtils::RectToGfxRect(fillRect, A2D));
    MaybeSnapToDevicePixels(bounds, *dt);
@@ -260,7 +247,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  
    if (aClip.GetRoundedRectCount()) {
      MOZ_ASSERT(aClip.GetRoundedRectCount() == 1);
-@@ -4154,7 +4191,7 @@ void nsDisplayBackgroundColor::PaintWithClip(nsDisplayListBuilder* aBuilder,
+@@ -4226,7 +4256,7 @@ void nsDisplayBackgroundColor::PaintWithClip(nsDisplayListBuilder* aBuilder,
  
  void nsDisplayBackgroundColor::Paint(nsDisplayListBuilder* aBuilder,
                                       gfxContext* aCtx) {
@@ -269,26 +256,8 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
      return;
    }
  
-@@ -4174,7 +4211,7 @@ void nsDisplayBackgroundColor::Paint(nsDisplayListBuilder* aBuilder,
-   Rect rect = NSRectToSnappedRect(mBackgroundRect,
-                                   mFrame->PresContext()->AppUnitsPerDevPixel(),
-                                   aDrawTarget);
--  ColorPattern color(ToDeviceColor(mColor));
-+  ColorPattern color(mColor);
-   aDrawTarget.FillRect(rect, color);
- #else
-   gfxContext* ctx = aCtx;
-@@ -4186,7 +4223,7 @@ void nsDisplayBackgroundColor::Paint(nsDisplayListBuilder* aBuilder,
-       return;
-     }
- 
--    ctx->SetColor(mColor);
-+    ctx->SetDeviceColor(mColor);
-     ctx->NewPath();
-     ctx->SnappedRectangle(bounds);
-     ctx->Fill();
-@@ -4201,7 +4238,7 @@ void nsDisplayBackgroundColor::Paint(nsDisplayListBuilder* aBuilder,
-         ctx, mFrame, mFrame->StyleBackground()->BottomLayer(), mBackgroundRect);
+@@ -4262,7 +4292,7 @@ void nsDisplayBackgroundColor::Paint(nsDisplayListBuilder* aBuilder,
+     ctx->Clip(shapePath);
    }
  
 -  ctx->SetColor(mColor);
@@ -296,16 +265,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
    ctx->NewPath();
    ctx->SnappedRectangle(bounds);
    ctx->Fill();
-@@ -4233,7 +4270,7 @@ nsRegion nsDisplayBackgroundColor::GetOpaqueRegion(
- 
- Maybe<nscolor> nsDisplayBackgroundColor::IsUniform(
-     nsDisplayListBuilder* aBuilder) const {
--  return Some(mColor.ToABGR());
-+  return gfxPlatform::UsesNativeDisplayP3() ? Nothing() : Some(mUniformColor);
- }
- 
- void nsDisplayBackgroundColor::HitTest(nsDisplayListBuilder* aBuilder,
-@@ -4426,9 +4463,27 @@ WebRenderCommandsResult nsDisplayCaret::CreateWebRenderCommands(
+@@ -4483,9 +4513,27 @@ WebRenderCommandsResult nsDisplayCaret::CreateWebRenderCommands(
    wr::LayoutRect caret = wr::ToLayoutRect(devCaretRect);
    wr::LayoutRect hook = wr::ToLayoutRect(devHookRect);
  
@@ -336,7 +296,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  
    if (!devHookRect.IsEmpty()) {
      aBuilder.PushRect(hook, hook, !BackfaceIsHidden(), false, false,
-@@ -4649,7 +4704,7 @@ WebRenderCommandsResult nsDisplayBoxShadowOuter::CreateWebRenderCommands(
+@@ -4713,7 +4761,7 @@ WebRenderCommandsResult nsDisplayBoxShadowOuter::CreateWebRenderCommands(
  
      float blurRadius =
          float(shadow.base.blur.ToAppUnits()) / float(appUnitsPerDevPixel);
@@ -345,7 +305,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
          shadow.base, mFrame, aBuilder.GetInheritedOpacity());
  
      // We don't move the shadow rect here since WR does it for us
-@@ -4684,8 +4739,8 @@ WebRenderCommandsResult nsDisplayBoxShadowOuter::CreateWebRenderCommands(
+@@ -4748,8 +4796,8 @@ WebRenderCommandsResult nsDisplayBoxShadowOuter::CreateWebRenderCommands(
  
      aBuilder.PushBoxShadow(deviceBoxRect, deviceClipRect, !BackfaceIsHidden(),
                             deviceBoxRect, wr::ToLayoutVector2D(shadowOffset),
@@ -356,7 +316,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
                             wr::BoxShadowClipMode::Outset);
    }
  
-@@ -4775,7 +4830,7 @@ void nsDisplayBoxShadowInner::CreateInsetBoxShadowWebRenderCommands(
+@@ -4839,7 +4887,7 @@ void nsDisplayBoxShadowInner::CreateInsetBoxShadowWebRenderCommands(
      LayoutDeviceRect deviceBoxRect =
          LayoutDeviceRect::FromAppUnits(shadowRect, appUnitsPerDevPixel);
      wr::LayoutRect deviceClipRect = wr::ToLayoutRect(clipRect);
@@ -365,7 +325,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
          nsCSSRendering::GetShadowColor(shadow.base, aFrame, 1.0);
  
      LayoutDevicePoint shadowOffset = LayoutDevicePoint::FromAppUnits(
-@@ -4806,9 +4861,9 @@ void nsDisplayBoxShadowInner::CreateInsetBoxShadowWebRenderCommands(
+@@ -4870,9 +4918,9 @@ void nsDisplayBoxShadowInner::CreateInsetBoxShadowWebRenderCommands(
      aBuilder.PushBoxShadow(
          wr::ToLayoutRect(deviceBoxRect), deviceClipRect,
          !aFrame->BackfaceIsHidden(), wr::ToLayoutRect(deviceBoxRect),
@@ -378,7 +338,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
    }
  }
  
-@@ -5237,6 +5292,17 @@ WebRenderCommandsResult nsDisplayOpacity::CreateWebRenderCommands(
+@@ -5295,6 +5343,17 @@ WebRenderCommandsResult nsDisplayOpacity::CreateWebRenderCommands(
    if (mForceIsolation) {
      params.flags |= wr::StackingContextFlags::FORCED_ISOLATION;
    }
@@ -396,7 +356,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
    StackingContextHelper sc(aSc, GetActiveScrolledRoot(), mFrame, this, aBuilder,
                             params);
  
-@@ -6868,6 +6934,75 @@ const Matrix4x4& nsDisplayTransform::GetAccumulatedPreserved3DTransform(
+@@ -6954,6 +7013,75 @@ const Matrix4x4& nsDisplayTransform::GetAccumulatedPreserved3DTransform(
    return *mTransformPreserves3D;
  }
  
@@ -472,8 +432,8 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  WebRenderCommandsResult nsDisplayTransform::CreateWebRenderCommands(
      wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
      const StackingContextHelper& aSc, RenderRootStateManager* aManager,
-@@ -6946,6 +7081,43 @@ WebRenderCommandsResult nsDisplayTransform::CreateWebRenderCommands(
-   params.paired_with_perspective = mHasAssociatedPerspective;
+@@ -7021,6 +7149,43 @@ WebRenderCommandsResult nsDisplayTransform::CreateWebRenderCommands(
+                           : wr::PrimitiveFlags{0};
    params.mDeferredTransformItem = deferredTransformItem;
    params.mAnimated = animated;
 +  // Zen: see StackingContextFlags::TRANSFORM_ANIMATING. ActiveLayerTracker

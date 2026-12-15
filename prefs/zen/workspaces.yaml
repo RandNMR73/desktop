@@ -65,3 +65,14 @@
 
 - name: zen.pinned-tab-manager.close-shortcut-behavior
   value: reset-unload-switch
+
+# astral: off. Upstream's space locking adds a "Lock Space" menu that Arc
+# doesn't have; it stays available behind this pref.
+- name: zen.spaces.lock.enabled
+  value: false
+
+- name: zen.spaces.lock.idle-minutes
+  value: 5
+
+- name: zen.spaces.lock.settle-delay-ms
+  value: 800

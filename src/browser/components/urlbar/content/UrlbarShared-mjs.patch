@@ -1,24 +1,24 @@
 diff --git a/browser/components/urlbar/content/UrlbarShared.mjs b/browser/components/urlbar/content/UrlbarShared.mjs
-index 47a65042c26ead0b2715c0b11699be2e242f6bd0..ef1f9fefe1a52c08601583f3ab06a3ab247f1a6e 100644
+index b07c68d..aed0a88 100644
 --- a/browser/components/urlbar/content/UrlbarShared.mjs
 +++ b/browser/components/urlbar/content/UrlbarShared.mjs
-@@ -176,6 +176,7 @@ export const UrlbarShared = {
+@@ -188,6 +188,7 @@ export const UrlbarShared = {
      // `looksLikeOrigin()` returned `LOOKS_LIKE_ORIGIN.OTHER` for this token.
      // It may or may not be an origin.
-     POSSIBLE_ORIGIN_BUT_SEARCH_ALLOWED: 12,
-+    RESTRICT_WORKSPACE: 13,
+     POSSIBLE_ORIGIN_BUT_SEARCH_ALLOWED: 10,
++    RESTRICT_WORKSPACE: 11,
    }),
  
    /**
-@@ -196,6 +197,7 @@ export const UrlbarShared = {
-     TITLE: "#",
-     URL: "$",
+@@ -206,6 +207,7 @@ export const UrlbarShared = {
+     OPENPAGE: "%",
+     SEARCH: "?",
      ACTION: ">",
 +    WORKSPACE: "`",
    }),
  
    // Defines UrlbarResult types.
-@@ -241,6 +243,8 @@ export const UrlbarShared = {
+@@ -251,6 +253,8 @@ export const UrlbarShared = {
      OTHER_NETWORK: 6,
      ADDON: 7,
      ACTIONS: 8,
@@ -27,16 +27,16 @@ index 47a65042c26ead0b2715c0b11699be2e242f6bd0..ef1f9fefe1a52c08601583f3ab06a3ab
    }),
  
    // Results are categorized into groups to help the muxer compose them.  See
-@@ -276,6 +280,8 @@ export const UrlbarShared = {
-     SEMANTIC_HISTORY: "semanticHistory",
+@@ -287,6 +291,8 @@ export const UrlbarShared = {
      SUGGESTED_INDEX: "suggestedIndex",
      TAIL_SUGGESTION: "tailSuggestion",
+     TEMPORAL_SUGGESTION: "temporalSuggestion",
 +    ZEN_ACTION: "zenAction",
 +    ZEN_WORKSPACE: "zenWorkspace",
    }),
  
    // Defines provider types.
-@@ -465,6 +471,14 @@ export const UrlbarShared = {
+@@ -485,6 +491,14 @@ export const UrlbarShared = {
          telemetryLabel: "actions",
          uiLabel: "urlbar-searchmode-actions4",
        },
@@ -51,7 +51,7 @@ index 47a65042c26ead0b2715c0b11699be2e242f6bd0..ef1f9fefe1a52c08601583f3ab06a3ab
      ]);
    },
  
-@@ -482,6 +496,7 @@ export const UrlbarShared = {
+@@ -502,6 +516,7 @@ export const UrlbarShared = {
      if (UrlbarPrefs.get("scotchBonnet.enableOverride")) {
        keys.push(this.RESTRICT_TOKENS.ACTION);
      }
@@ -59,7 +59,7 @@ index 47a65042c26ead0b2715c0b11699be2e242f6bd0..ef1f9fefe1a52c08601583f3ab06a3ab
      return new Set(keys);
    },
  
-@@ -584,6 +599,13 @@ export const UrlbarShared = {
+@@ -603,6 +618,13 @@ export const UrlbarShared = {
     *   Null if the result has nothing to load.
     */
    getLoadRequestFromResult(result, { element = null } = {}) {
@@ -73,7 +73,7 @@ index 47a65042c26ead0b2715c0b11699be2e242f6bd0..ef1f9fefe1a52c08601583f3ab06a3ab
      if (
        result.payload.engine &&
        (result.type == UrlbarShared.RESULT_TYPE.SEARCH ||
-@@ -1072,6 +1094,11 @@ export const UrlbarShared = {
+@@ -1109,6 +1131,11 @@ export const UrlbarShared = {
            return UrlbarShared.RESULT_GROUP.HEURISTIC_FALLBACK;
          case "UrlbarProviderHistoryUrlHeuristic":
            return UrlbarShared.RESULT_GROUP.HEURISTIC_HISTORY_URL;
@@ -85,7 +85,7 @@ index 47a65042c26ead0b2715c0b11699be2e242f6bd0..ef1f9fefe1a52c08601583f3ab06a3ab
          case "UrlbarProviderOmnibox":
            return UrlbarShared.RESULT_GROUP.HEURISTIC_OMNIBOX;
          case "UrlbarProviderRestrictKeywordsAutofill":
-@@ -1100,6 +1127,7 @@ export const UrlbarShared = {
+@@ -1137,6 +1164,7 @@ export const UrlbarShared = {
        case "UrlbarProviderAboutPages":
          return UrlbarShared.RESULT_GROUP.ABOUT_PAGES;
        case "UrlbarProviderInputHistory":

@@ -9,7 +9,19 @@ const source = readFileSync(new URL("../../src/zen/common/actors/ZenContentHandl
   .replace(/^import .*;$/gm, "")
   .replace("export class ZenContentHandlerChild", "globalThis.Actor = class ZenContentHandlerChild");
 
-function fixture(activationMethod = "shift", options = {}) {
+// Upstream 1.26b renamed zen.glance.activation-method to
+// zen.glance.activation-modifiers; the fork keeps Arc's Shift-click default.
+const PEEK_PREF = "zen.glance.activation-modifiers";
+const glancePrefs = readFileSync(new URL("../../prefs/zen/glance.yaml", import.meta.url), "utf8");
+const shippedActivation = glancePrefs.match(
+  /^- name: zen\.glance\.activation-modifiers\n\s+value: "([^"]*)"/m
+)?.[1];
+
+test("Peek ships with Arc's Shift-click activation", () => {
+  assert.equal(shippedActivation, "shift");
+});
+
+function fixture(activationMethod = shippedActivation, options = {}) {
   const messages = [];
   const principal = {};
   const node = { getBoundingClientRect: () => ({ left: 1, top: 2, width: 30, height: 20 }) };
@@ -25,7 +37,7 @@ function fixture(activationMethod = "shift", options = {}) {
     AppConstants: { platform: "macosx" },
     Services: {
       prefs: { getStringPref: (pref, fallback) =>
-        pref === "zen.glance.activation-method" ? activationMethod : fallback },
+        pref === PEEK_PREF ? activationMethod : fallback },
       io: { extractScheme: href => href.split(":")[0] },
       scriptSecurityManager: { checkLoadURIStrWithPrincipal() {
         if (options.denied) throw new Error("Denied");
@@ -74,7 +86,7 @@ for (const [name, options, event] of [
   ["denied principal", { denied: true }, {}],
 ]) {
   test(`Peek preserves the ${name} guard`, () => {
-    const f = fixture("shift", options);
+    const f = fixture(undefined, options);
     const result = f.click({ shiftKey: true, ...event });
     assert.equal(f.messages.length, 0);
     assert.equal(result.defaultPrevented, !!event.defaultPrevented);

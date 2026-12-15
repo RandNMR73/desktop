@@ -1,7 +1,8 @@
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
+index 0ac665d..30b4bd7 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -102,6 +102,7 @@
+@@ -102,6 +102,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
      ]
  elif CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
      EXPORTS += [
@@ -9,10 +10,10 @@ diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
          "gfxMacUtils.h",
          "gfxPlatformMac.h",
          "gfxQuartzNativeDrawing.h",
-@@ -120,7 +121,6 @@
+@@ -118,7 +119,6 @@ elif CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
+ 
      SOURCE_HEADERS += [
          "CoreTextFontList.h",
-         "gfxCoreTextShaper.h",
 -        "gfxMacFont.h",
      ]
  elif CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":

@@ -43,18 +43,23 @@ function page({ popup = benchmark(), onTick = () => {}, rejectReport = false, ex
   let now = 0, quits = 0;
   const opened = [], reports = [], errors = [];
   const context = vm.createContext({
-    URLSearchParams, Date: { now: () => now },
+    URLSearchParams, Date: { now: () => now }, performance: { now: () => now },
     location: { search: `?extendedCorpus=${extended}&trainingToken=owned-run` },
     document: { write() {} }, console: { error: (...args) => errors.push(args) },
     AbortSignal: { timeout: milliseconds => { assert.equal(milliseconds, 10000); return {}; } },
     fetch: async (url, options) => {
+      if (url.startsWith("/pgo-item?")) return { ok: true };
       assert.equal(url, "/pgo-training-result"); reports.push(JSON.parse(options.body));
       if (rejectReport) throw new Error("owned report failure");
       return { ok: true };
     },
     Quitter: { quit() { quits++; } },
     window: {
-      open(url) { opened.push(url); return url.includes("Speedometer3") ? popup : { close() {} }; },
+      open(url) { opened.push(url); return url.includes("Speedometer3") ? popup : { close() {}, closed: false,
+        addEventListener() {}, location: { href: url }, document: { readyState: "complete" },
+        setTimeout(callback, delay) { now += delay; queueMicrotask(callback); } }; },
+      setInterval(callback) { queueMicrotask(callback); return 1; }, clearInterval() {},
+      addEventListener() {}, removeEventListener() {},
       setTimeout(callback, delay) { now += delay; queueMicrotask(() => { onTick(now, popup); callback(); }); },
     },
   });
@@ -113,7 +118,7 @@ test("PGO success reports once after the unchanged corpus order, including optio
 test("PGO timeout and thrown polling failures report failure, close the child and stop subsequent training", async () => {
   for (const mode of ["timeout", "poll-error"]) {
     const f = page(); f.popup.location.hash = "#running";
-    f.context.items = [new f.context.Item("Speedometer3", 3000, mode === "timeout"
+    f.context.items = [new f.context.Item("Speedometer3", 3000, "benchmark", mode === "timeout"
       ? f.context.speedometerCompletion : () => { throw new Error("owned polling error"); }),
     new f.context.Item("must-not-run")];
     await f.context.window.onload();
@@ -133,7 +138,7 @@ test("PGO captures page errors and rejected promises while waiting for benchmark
         ? { message: "owned page error" } : { reason: new Error("owned rejection") });
     } });
     f.popup.location.hash = "#running";
-    f.context.items = [new f.context.Item("Speedometer3", 3000, f.context.speedometerCompletion)];
+    f.context.items = [new f.context.Item("Speedometer3", 3000, "benchmark", f.context.speedometerCompletion)];
     await f.context.window.onload();
     assert.equal(f.reports[0].status, "failed");
     assert.match(f.reports[0].error, event === "error" ? /owned page error/ : /owned rejection/);
@@ -144,7 +149,7 @@ test("PGO captures page errors and rejected promises while waiting for benchmark
 
 test("PGO report failure still quits so the server can reject the missing receipt", async () => {
   const f = page({ rejectReport: true });
-  f.context.items = [new f.context.Item("Speedometer3", 3000, f.context.speedometerCompletion)];
+  f.context.items = [new f.context.Item("Speedometer3", 3000, "benchmark", f.context.speedometerCompletion)];
   await f.context.window.onload();
   assert.equal(f.errors.length, 1);
   assert.equal(f.quits(), 1);
@@ -153,7 +158,7 @@ test("PGO report failure still quits so the server can reject the missing receip
 test("PGO rejects a blocked or prematurely closed benchmark window", async () => {
   for (const blocked of [true, false]) {
     const f = page(blocked ? { popup: null } : { onTick: (_time, popup) => { popup.closed = true; } });
-    f.context.items = [new f.context.Item("Speedometer3", 3000, f.context.speedometerCompletion)];
+    f.context.items = [new f.context.Item("Speedometer3", 3000, "benchmark", f.context.speedometerCompletion)];
     await f.context.window.onload();
     assert.equal(f.reports[0].status, "failed");
     assert.match(f.reports[0].error, blocked ? /did not open/ : /closed before completion/);

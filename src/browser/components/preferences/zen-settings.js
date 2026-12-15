@@ -1184,9 +1184,9 @@ Preferences.addAll([
     default: true,
   },
   {
-    id: "zen.glance.activation-method",
+    id: "zen.glance.activation-modifiers",
     type: "string",
-    default: "ctrl",
+    default: "shift",
   },
   {
     id: "zen.glance.enabled",

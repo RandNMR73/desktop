@@ -1,29 +1,8 @@
 diff --git a/browser/components/preferences/main.js b/browser/components/preferences/main.js
-index 6b20696e52982478b27e0c83a768a434d74124fb..37c9231ccacbc4474be772f480dbdb024965cb44 100644
+index 413d74d..fad4585 100644
 --- a/browser/components/preferences/main.js
 +++ b/browser/components/preferences/main.js
-@@ -487,6 +487,11 @@ function createStartupConfig(hidden = false) {
-           },
-         ],
-       },
-+      {
-+        id: "zenWorkspaceContinueWhereLeftOff",
-+        l10nId: "zen-workspace-continue-where-left-off",
-+        control: "moz-checkbox",
-+      },
-       {
-         id: "windowsLaunchOnLogin",
-         l10nId: "windows-launch-on-login",
-@@ -526,7 +531,7 @@ function createStartupConfig(hidden = false) {
- SettingGroupManager.registerGroups({
-   defaultBrowser: createDefaultBrowserConfig(),
-   startup: createStartupConfig(
--    Services.prefs.getBoolPref("browser.settings-redesign.enabled", false)
-+    false
-   ),
- });
- 
-@@ -586,7 +591,7 @@ function getBundleForLocales(newLocales) {
+@@ -222,7 +222,7 @@ function getBundleForLocales(newLocales) {
      ])
    );
    return new Localization(

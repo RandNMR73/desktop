@@ -16,6 +16,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
   gZenBoostsManager: "resource:///modules/zen/boosts/ZenBoostsManager.sys.mjs",
   ZenWindowCapture: "resource:///modules/ZenWindowCapture.sys.mjs",
   ZenAutoPictureInPicture: "resource:///modules/ZenAutoPictureInPicture.sys.mjs",
+  isDeveloperModeAllowed:
+    "resource:///modules/zen/browsertoolbar/ZenBrowserToolbar.sys.mjs",
+  isDeveloperModeUnlocked:
+    "resource:///modules/zen/browsertoolbar/ZenBrowserToolbar.sys.mjs",
+  isLocalDevelopmentURI:
+    "resource:///modules/zen/browsertoolbar/ZenBrowserToolbar.sys.mjs",
+  setDeveloperModeAllowed:
+    "resource:///modules/zen/browsertoolbar/ZenBrowserToolbar.sys.mjs",
 });
 
 export class nsZenSiteDataPanel {
@@ -25,6 +33,7 @@ export class nsZenSiteDataPanel {
     install: "extension",
     "site-protection": "shield",
     "3rdPartyStorage": "cookie",
+    "developer-mode": "developer",
   };
 
   constructor(window) {
@@ -126,19 +135,22 @@ export class nsZenSiteDataPanel {
 
   #initBrowserListeners() {
     Services.obs.addObserver(this, "zen-boosts-update");
-    this.window.gBrowser.addProgressListener({
-      onLocationChange: aWebProgress => {
+    const progressListener = {
+      onLocationChange: (aWebProgress, _aRequest, aLocation) => {
         if (aWebProgress.isTopLevel) {
+          this.#updateCopyUrlButton(aLocation);
           this.checkIfTabIsBoosted();
         }
       },
-    });
+    };
+    this.window.gBrowser.addProgressListener(progressListener);
     this.window.addEventListener(
       "unload",
       () => {
         Services.obs.removeObserver(this, "zen-boosts-update");
         this.#fullPageCapture?.destroy();
         this.window.removeEventListener("keydown", this, true);
+        this.window.gBrowser.removeProgressListener(progressListener);
       },
       { once: true }
     );
@@ -196,19 +208,15 @@ export class nsZenSiteDataPanel {
       }
       this.document.getElementById("cmd_zenCopyCurrentURL").doCommand();
     });
+  }
 
-    this.window.gBrowser.addProgressListener({
-      onLocationChange: (aWebProgress, aRequest, aLocation) => {
-        if (aWebProgress.isTopLevel) {
-          const disabled = !this.#canCopyUrl(aLocation);
-          if (disabled) {
-            aElement.setAttribute("disabled", true);
-          } else {
-            aElement.removeAttribute("disabled");
-          }
-        }
-      },
-    });
+  #updateCopyUrlButton(aLocation) {
+    const aElement = this.document.getElementById("zen-copy-url-button");
+    if (!this.#canCopyUrl(aLocation)) {
+      aElement.setAttribute("disabled", true);
+    } else {
+      aElement.removeAttribute("disabled");
+    }
   }
 
   #initContextMenuEventListener() {
@@ -763,13 +771,13 @@ export class nsZenSiteDataPanel {
     switch (permission.state) {
       // There should only be these types being displayed in the panel.
       case SitePermissions.ALLOW:
-        if (permission.id === "site-protection") {
+        if (["site-protection", "developer-mode"].includes(permission.id)) {
           return "zen-site-data-protections-enabled";
         }
         return "zen-site-data-setting-allow";
       case SitePermissions.BLOCK:
       case SitePermissions.AUTOPLAY_BLOCKED_ALL:
-        if (permission.id === "site-protection") {
+        if (["site-protection", "developer-mode"].includes(permission.id)) {
           return "zen-site-data-protections-disabled";
         }
         return "zen-site-data-setting-block";
@@ -961,6 +969,11 @@ export class nsZenSiteDataPanel {
       } else {
         gProtectionsHandler.enableForCurrentPage();
       }
+    } else if (permission.id === "developer-mode") {
+      lazy.setDeveloperModeAllowed(
+        gBrowser.currentURI,
+        newState === SitePermissions.ALLOW
+      );
     } else {
       SitePermissions.setForPrincipal(
         gBrowser.contentPrincipal,
@@ -1076,6 +1089,22 @@ export class nsZenSiteDataPanel {
     return this.window.gUnifiedExtensions.togglePanel(
       event, null, this.unifiedPanel, this.unifiedPanelView, anchor
     );
+  }
+
+  /**
+   * Upstream's entry point (used by the browser toolbar's site-data command):
+   * closes the panel when it is open, otherwise opens it through toggle() so
+   * the native appearance and Arc anchor fallback still apply.
+   *
+   * @param {Event} event
+   * @param {Element} anchor
+   */
+  togglePanel(event, anchor = this.anchor) {
+    if (this.unifiedPanel.state !== "closed") {
+      this.unifiedPanel.hidePopup();
+      return undefined;
+    }
+    return this.toggle(event, anchor);
   }
 
   handleEvent(event) {

@@ -419,7 +419,7 @@ class nsZenUIManager {
     gZenVerticalTabsManager.actualWindowButtons.removeAttribute(
       "zen-has-hover",
     );
-    gZenVerticalTabsManager.recalculateURLBarHeight(!fromResizeEvent);
+    gZenVerticalTabsManager.recalculateURLBarHeight();
     if (!this._preventToolbarRebuild && !fromResizeEvent) {
       setTimeout(() => {
         gZenWorkspaces.updateTabsContainers();
@@ -430,6 +430,11 @@ class nsZenUIManager {
 
   onTabClose(event = undefined) {
     if (!event?.target?._closedInMultiselection) {
+      if (event) {
+        // _endRemoveTab already refreshes the tab containers once the tab is
+        // gone, so don't queue another refresh for every closed tab.
+        this._preventToolbarRebuild = true;
+      }
       this.updateTabsToolbar();
     }
   }
@@ -659,6 +664,14 @@ class nsZenUIManager {
 
   enableCommandsMode(event) {
     this.#urlbar.enableCommandsMode(event);
+  }
+
+  showUrlbarNotification(options) {
+    return this.#urlbar.showNotification(options);
+  }
+
+  removeUrlbarNotification() {
+    this.#urlbar.removeNotification();
   }
 
   getOpenUILinkWhere(url, browser, openUILinkWhere) {

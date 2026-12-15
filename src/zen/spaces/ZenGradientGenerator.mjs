@@ -51,6 +51,8 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
 
   #colorPage = 0;
   #gradientsCache = new Map();
+  #mediaQueries = new Map();
+  #isPrivateWindow = null;
   #nativeAccentColorCache = null;
   #appliedTheme = {
     primary: null,
@@ -150,8 +152,13 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
     Services.obs.notifyObservers(null, "zen-theme-change");
   }
 
+  get isPrivateWindow() {
+    this.#isPrivateWindow ??= PrivateBrowsingUtils.isWindowPrivate(window);
+    return this.#isPrivateWindow;
+  }
+
   get isDarkMode() {
-    if (PrivateBrowsingUtils.isWindowPrivate(window)) {
+    if (this.isPrivateWindow) {
       return true;
     }
     switch (this.windowSchemeType) {
@@ -161,7 +168,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
         return false;
       default:
     }
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return this.#mediaQuery("(prefers-color-scheme: dark)").matches;
   }
 
   get colorHarmonies() {
@@ -1476,14 +1483,23 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
     return `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${baseColor[3]})`;
   }
 
+  #mediaQuery(query) {
+    let list = this.#mediaQueries.get(query);
+    if (!list) {
+      list = window.matchMedia(query);
+      this.#mediaQueries.set(query, list);
+    }
+    return list;
+  }
+
   get isMica() {
-    return window.matchMedia("(-moz-windows-mica)").matches;
+    return this.#mediaQuery("(-moz-windows-mica)").matches;
   }
 
   get canBeTransparent() {
     return (
       this.isMica ||
-      window.matchMedia(
+      this.#mediaQuery(
         '(-moz-platform: macos) or ((-moz-platform: linux) and -moz-pref("zen.widget.linux.transparency"))'
       ).matches
     );

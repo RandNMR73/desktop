@@ -15,20 +15,20 @@
                 mainview-with-header="true">
       <hbox id="zen-site-data-header">
         <toolbarbutton id="zen-site-data-header-share"
-                        class="zen-squircle-before"
+                        class="zen-squircle-before zen-raised-button"
                         data-l10n-id="zen-site-data-header-share"
                         flex="1"
                         closemenu="none" />
         <toolbarbutton id="zen-site-data-header-boost"
-                        class="zen-squircle-before"
+                        class="zen-squircle-before zen-raised-button"
                         data-l10n-id="zen-site-data-header-boost"
                         flex="1" />
         <toolbarbutton id="zen-site-data-header-capture-portion"
-                        class="zen-squircle-before"
+                        class="zen-squircle-before zen-raised-button"
                         data-l10n-id="zen-site-data-header-capture-portion"
                         flex="1" />
         <toolbarbutton id="zen-site-data-header-capture-full-page"
-                        class="zen-squircle-before"
+                        class="zen-squircle-before zen-raised-button"
                         data-l10n-id="zen-site-data-header-capture-full-page"
                         flex="1" />
       </hbox>

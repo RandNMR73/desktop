@@ -1,7 +1,8 @@
 diff --git a/browser/modules/FaviconLoader.sys.mjs b/browser/modules/FaviconLoader.sys.mjs
+index 371e93a..cbe0c2e 100644
 --- a/browser/modules/FaviconLoader.sys.mjs
 +++ b/browser/modules/FaviconLoader.sys.mjs
-@@ -300,10 +300,14 @@
+@@ -300,10 +300,14 @@ class FaviconLoad {
        }
      }
  
@@ -20,7 +21,7 @@ diff --git a/browser/modules/FaviconLoader.sys.mjs b/browser/modules/FaviconLoad
      // We make an exception for root icons, as they are unlikely to be used
      // as status indicators, and in general they are always usable.
      if (this.icon.iconUri.filePath == "/favicon.ico") {
-@@ -648,10 +652,9 @@
+@@ -652,10 +656,9 @@ export class FaviconLoader {
      this.actor = actor;
      this.iconInfos = [];
  
@@ -33,4 +34,4 @@ diff --git a/browser/modules/FaviconLoader.sys.mjs b/browser/modules/FaviconLoad
 +    // appearance-specific artwork is also available to saved-page consumers.
      this.beforePageShow = true;
  
-     // For every page we attempt to find a rich icon and a tab icon. These
+     // For every page we attempt to find a large icon and a tab icon. These

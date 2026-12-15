@@ -1,0 +1,52 @@
+diff --git a/browser/components/tabbrowser/content/status-panel.mjs b/browser/components/tabbrowser/content/status-panel.mjs
+index 7a7494b..bdd8660 100644
+--- a/browser/components/tabbrowser/content/status-panel.mjs
++++ b/browser/components/tabbrowser/content/status-panel.mjs
+@@ -43,16 +43,44 @@ export const StatusPanel = {
+     let text;
+     let type;
+     let types = ["overLink"];
+-    if (XULBrowserWindow.busyUI) {
+-      types.push("status");
++    if (Services.prefs.getBoolPref("zen.view.show-load-status", false)) {
++      if (XULBrowserWindow.busyUI) {
++        types.push("status");
++      }
++      types.push("defaultStatus");
+     }
+-    types.push("defaultStatus");
+     for (type of types) {
+       if ((text = XULBrowserWindow[type])) {
+         break;
+       }
+     }
+ 
++    // Arc drops the hovered link once the page it opens starts loading; Zen
++    // kept the clicked URL pinned bottom-left for the whole load. Hide the
++    // link that was under the pointer when loading began; any other link
++    // hovered during the load still shows.
++    const busy = XULBrowserWindow.busyUI;
++    if (busy && !this._zenWasBusy) {
++      this._zenLinkAtLoad = XULBrowserWindow.overLink;
++    } else if (!busy) {
++      this._zenLinkAtLoad = null;
++    }
++    this._zenWasBusy = busy;
++    if (type == "overLink" && text) {
++      if (busy && text == this._zenLinkAtLoad) {
++        text = "";
++      } else if (/^https?:\/\//.test(text)) {
++        // Arc's status pill shows the bare address ("www.youtube.com/watch…"
++        // for an https link), without the scheme.
++        text = text.replace(/^https?:\/\//, "");
++      }
++    }
++
++    // Progress updates must not repeatedly mutate an already hidden panel.
++    if (!text && !this.isVisible) {
++      return;
++    }
++
+     // If it's a long data: URI that uses base64 encoding, truncate to
+     // a reasonable length rather than trying to display the entire thing.
+     // We can't shorten arbitrary URIs like this, as bidi etc might mean

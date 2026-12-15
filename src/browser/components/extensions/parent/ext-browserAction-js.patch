@@ -1,7 +1,8 @@
 diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser/components/extensions/parent/ext-browserAction.js
+index 9f3d60c..5d7f490 100644
 --- a/browser/components/extensions/parent/ext-browserAction.js
 +++ b/browser/components/extensions/parent/ext-browserAction.js
-@@ -63,6 +63,9 @@
+@@ -63,6 +63,9 @@ class BrowserAction extends BrowserActionBase {
          this.buttonDelegate.updateWindow(target);
        } else if (target.selected) {
          this.buttonDelegate.updateWindow(target.documentGlobal);
@@ -11,11 +12,20 @@ diff --git a/browser/components/extensions/parent/ext-browserAction.js b/browser
        }
      } else {
        for (let window of windowTracker.browserWindows()) {
-@@ -995,6 +998,7 @@
+@@ -515,7 +518,7 @@ this.browserAction = class extends ExtensionAPIPersistent {
+       return;
+     }
+ 
+-    if (this.widget.areaType == CustomizableUI.TYPE_PANEL) {
++    if (this.widget.areaType == CustomizableUI.TYPE_PANEL || window.document.documentElement.hasAttribute("zen-little-window")) {
+       await window.gUnifiedExtensions.openPanel(
+         null,
+         "extension_browser_action_popup"
+@@ -991,6 +994,7 @@ this.browserAction = class extends ExtensionAPIPersistent {
          quarantined
        );
      }
 +    window.gZenDeveloperMode?.extensionsChanged();
    }
-
+ 
    PERSISTENT_EVENTS = {

@@ -1,5 +1,5 @@
 diff --git a/browser/components/BrowserContentHandler.sys.mjs b/browser/components/BrowserContentHandler.sys.mjs
-index f20c90621a73fed5cee4410ec4af6762d07448ba..39d99a586c80265e501b7bbb1d2b2f1672c15c2d 100644
+index 3c71921..8aa59ce 100644
 --- a/browser/components/BrowserContentHandler.sys.mjs
 +++ b/browser/components/BrowserContentHandler.sys.mjs
 @@ -27,6 +27,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
@@ -12,7 +12,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..39d99a586c80265e501b7bbb1d2b2f16
  });
  
  /**
-@@ -672,6 +675,61 @@ nsBrowserContentHandler.prototype = {
+@@ -682,6 +685,61 @@ nsBrowserContentHandler.prototype = {
        }
      }
  
@@ -74,7 +74,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..39d99a586c80265e501b7bbb1d2b2f16
      var searchParam = cmdLine.handleFlagWithParam("search", false);
      if (searchParam) {
        doSearch(searchParam, cmdLine);
-@@ -743,6 +801,8 @@ nsBrowserContentHandler.prototype = {
+@@ -753,6 +811,8 @@ nsBrowserContentHandler.prototype = {
        "  --url-background <url> Open <url> in a background tab.\n" +
        "  --data <data-URL>  Open a data: URL.\n" +
        "  --private-window [<url>] Open <url> in a new private window.\n";
@@ -83,7 +83,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..39d99a586c80265e501b7bbb1d2b2f16
      if (AppConstants.platform == "win") {
        info += "  --preferences      Open Options dialog.\n";
      } else {
-@@ -1331,13 +1391,44 @@ function handURIToExistingBrowser(
+@@ -1343,13 +1403,44 @@ function handURIToExistingBrowser(
    });
  
    if (navWin) {
@@ -129,7 +129,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..39d99a586c80265e501b7bbb1d2b2f16
    if (pending) {
      // Note that we cannot make this function async as some callers rely on
      // catching exceptions it can throw in some cases and some of those callers
-@@ -1771,6 +1862,7 @@ nsDefaultCommandLineHandler.prototype = {
+@@ -1810,6 +1901,7 @@ nsDefaultCommandLineHandler.prototype = {
            ({ where }) => where == Ci.nsIBrowserDOMWindow.OPEN_DEFAULTWINDOW
          ).length <= 1;
        let windowURLs = [];
@@ -137,7 +137,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..39d99a586c80265e501b7bbb1d2b2f16
        for (let { uri, principal, where } of urls) {
          if (
            shouldOpenInExistingWindow ||
-@@ -1786,6 +1878,10 @@ nsDefaultCommandLineHandler.prototype = {
+@@ -1825,6 +1917,10 @@ nsDefaultCommandLineHandler.prototype = {
              }
            }
          }
@@ -148,7 +148,7 @@ index f20c90621a73fed5cee4410ec4af6762d07448ba..39d99a586c80265e501b7bbb1d2b2f16
          windowURLs.push(uri.spec);
        }
  
-@@ -1793,6 +1889,17 @@ nsDefaultCommandLineHandler.prototype = {
+@@ -1832,6 +1928,17 @@ nsDefaultCommandLineHandler.prototype = {
        if (windowURLs.length) {
          openBrowserWindow(cmdLine, lazy.gSystemPrincipal, windowURLs);
        }

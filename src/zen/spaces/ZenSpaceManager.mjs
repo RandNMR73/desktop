@@ -22,6 +22,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenKeyboardShortcuts:
     "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs",
   ZenSessionStore: "resource:///modules/zen/ZenSessionManager.sys.mjs",
+  ZenSpaceLock: "resource:///modules/zen/ZenSpaceLock.sys.mjs",
 });
 
 ChromeUtils.defineESModuleGetters(
@@ -177,7 +178,18 @@ class nsZenWorkspaces {
       document.documentElement.setAttribute("zen-private-window", "true");
     }
 
-    window.addEventListener("resize", this.onWindowResize.bind(this));
+    const onWindowResize = this.onWindowResize.bind(this);
+    window.addEventListener("resize", onWindowResize);
+    window.addEventListener(
+      "unload",
+      () => {
+        this._pinnedTabsResizeObserver?.disconnect();
+        this._pinnedTabsResizeObserver = null;
+        window.removeEventListener("resize", onWindowResize);
+        this.ownerWindow = null;
+      },
+      { once: true }
+    );
     this.addPopupListeners();
 
     if (this.privateWindowOrDisabled) {
@@ -206,16 +218,20 @@ class nsZenWorkspaces {
         onContainerDeleted,
         "contextual-identity-deleted"
       );
-      window.addEventListener("unload", () => {
-        Services.obs.removeObserver(
-          observerFunction,
-          "workspace-bookmarks-updated"
-        );
-        Services.obs.removeObserver(
-          onContainerDeleted,
-          "contextual-identity-deleted"
-        );
-      });
+      window.addEventListener(
+        "unload",
+        () => {
+          Services.obs.removeObserver(
+            observerFunction,
+            "workspace-bookmarks-updated"
+          );
+          Services.obs.removeObserver(
+            onContainerDeleted,
+            "contextual-identity-deleted"
+          );
+        },
+        { once: true }
+      );
     }
   }
 
@@ -230,12 +246,7 @@ class nsZenWorkspaces {
     this.#initializeWorkspaceTabContextMenus();
 
     // Non UI related initializations
-    if (
-      Services.prefs.getBoolPref("zen.workspaces.swipe-actions", false) &&
-      this.workspaceEnabled &&
-      !this.isPrivateWindow
-    ) {
-      this._swipeManager = new ZenSpacesSwipe();
+    if (this._swipeManager) {
       this.initializeWorkspaceNavigation();
     }
   }
@@ -959,6 +970,13 @@ class nsZenWorkspaces {
     } catch (e) {
       console.error("gZenWorkspaces: Error initializing theme picker", e);
     }
+    if (
+      Services.prefs.getBoolPref("zen.workspaces.swipe-actions", false) &&
+      this.workspaceEnabled &&
+      !this.isPrivateWindow
+    ) {
+      this._swipeManager = new ZenSpacesSwipe();
+    }
     this.#initializeTabsStripSections();
     return this.promiseInitialized;
   }
@@ -1130,9 +1148,8 @@ class nsZenWorkspaces {
       "zen.urlbar.open-on-startup",
       true
     );
-    let shownEmptyTab =
-      gBrowser.selectedTab.hasAttribute("zen-empty-tab") && openOnStartup;
     initialTabWasEmpty &&= openOnStartup;
+    const tabAtStartup = gBrowser.selectedTab;
 
     // Wait for the next event loop to ensure that the startup focus logic by
     // firefox has finished doing it's thing.
@@ -1146,6 +1163,9 @@ class nsZenWorkspaces {
       ) {
         return;
       }
+      const shownEmptyTab =
+        gBrowser.selectedTab.hasAttribute("zen-empty-tab") && openOnStartup;
+      initialTabWasEmpty &&= gBrowser.selectedTab === tabAtStartup;
       if (gZenVerticalTabsManager._canReplaceNewTab && shownEmptyTab) {
         BrowserCommands.openTab();
       } else if (shownEmptyTab || initialTabWasEmpty) {
@@ -1346,10 +1366,7 @@ class nsZenWorkspaces {
     if (!this.workspaceEnabled || !this._isClosingWindow) {
       return;
     }
-    // Inside a setTimeout to avoid reentrancy issues.
-    setTimeout(() => {
-      document.getElementById("cmd_closeWindow").doCommand();
-    }, 100);
+    document.getElementById("cmd_closeWindow").doCommand();
   }
 
   addPopupListeners() {
@@ -1358,7 +1375,10 @@ class nsZenWorkspaces {
       "popupshowing",
       this.updateWorkspaceActionsMenu.bind(this)
     );
-    workspaceActions.addEventListener("popuphidden", () => {
+    workspaceActions.addEventListener("popuphidden", event => {
+      if (event.target !== workspaceActions) {
+        return;
+      }
       setTimeout(() => {
         setTimeout(() => {
           this.#contextMenuData = null;
@@ -1508,13 +1528,66 @@ class nsZenWorkspaces {
     } else {
       separator.hidden = true;
     }
-    event.target.addEventListener(
-      "popuphidden",
-      () => {
-        this.#contextMenuData = null;
-      },
-      { once: true }
+    this.#updateSpaceLockMenu();
+  }
+
+  #updateSpaceLockMenu() {
+    const lockMenu = document.getElementById("context_zenSpaceLock");
+    if (!lockMenu) {
+      return;
+    }
+    lockMenu.hidden =
+      !lazy.ZenSpaceLock.supported || this.privateWindowOrDisabled;
+    const space = this.getWorkspaceFromId(
+      this.#contextMenuData?.workspaceId || this.activeWorkspace
     );
+    document
+      .getElementById("context_zenToggleSpaceLock")
+      .toggleAttribute("checked", !!space?.locked);
+    document.getElementById("context_zenLockSpacesNow").hidden =
+      !lazy.ZenSpaceLock.hasUnlockedSpaces();
+    document
+      .getElementById("context_zenShareWorkspace")
+      .toggleAttribute("disabled", lazy.ZenSpaceLock.isLocked(space));
+  }
+
+  /**
+   * Turns the lock of the space the context menu is for on or off. Turning
+   * off the lock of a space that is locked right now asks for the OS
+   * credentials first.
+   */
+  async toggleSpaceLock() {
+    const space = this.getWorkspaceFromId(
+      this.#contextMenuData?.workspaceId || this.activeWorkspace
+    );
+    if (!space) {
+      return;
+    }
+    if (space.locked) {
+      if (
+        lazy.ZenSpaceLock.isLocked(space) &&
+        !(await lazy.ZenSpaceLock.unlock(window))
+      ) {
+        return;
+      }
+      delete space.locked;
+    } else {
+      lazy.ZenSpaceLock.markUnlocked(space.uuid);
+      space.locked = true;
+    }
+    this.saveWorkspace(space);
+  }
+
+  lockSpacesNow() {
+    lazy.ZenSpaceLock.lockAll();
+  }
+
+  /**
+   * @param {string} aSpaceId
+   * @returns {boolean} Whether the space hides its tabs right now.
+   */
+  isSpaceLocked(aSpaceId) {
+    return lazy.ZenSpaceLock.isLocked(this.getWorkspaceFromId(aSpaceId));
   }
 
   updateWorkspaceActionsMenuContainer(event) {
@@ -1699,6 +1772,7 @@ class nsZenWorkspaces {
       this._organizeWorkspaceStripLocations(this.getActiveWorkspaceFromCache());
       this.updateTabsContainers();
       this.updateWorkspacesChangeContextMenu();
+      lazy.ZenSpaceLock.updateWindow(window);
     });
   }
 
@@ -2133,6 +2207,10 @@ class nsZenWorkspaces {
         this.log("Changing workspace to", currentWorkspace.uuid);
         await this.#performWorkspaceChange(currentWorkspace, ...args);
         this.updateWorkspacesChangeContextMenu();
+        lazy.ZenSpaceLock.updateWindow(window, {
+          askToUnlock: true,
+          waitToSettle: !!args[0]?.cycling,
+        });
       } catch (e) {
         console.error("gZenWorkspaces: Error changing workspace", e);
       } finally {
@@ -2332,14 +2410,16 @@ class nsZenWorkspaces {
       const sameSpace =
         emptyTab.getAttribute("zen-workspace-id") === this.activeWorkspace;
       const alreadyFirst = !!(container && container.firstChild === emptyTab);
-      if (!sameSpace) {
+      let changed = !sameSpace;
+      if (changed) {
         emptyTab.setAttribute("zen-workspace-id", this.activeWorkspace);
-        if (emptyTab.linkedBrowser) {
-          gBrowser.TabStateFlusher.flush(emptyTab.linkedBrowser);
-        }
       }
       if (container && !alreadyFirst) {
         container.insertBefore(emptyTab, container.firstChild);
+        changed = true;
+      }
+      if (changed && emptyTab.linkedBrowser) {
+        gBrowser.TabStateFlusher.flush(emptyTab.linkedBrowser);
       }
       // Second call in one switch (updateTabsContainers) is a no-op.
       if (sameSpace && alreadyFirst) {
@@ -3031,9 +3111,34 @@ class nsZenWorkspaces {
     );
   }
 
+  /**
+   * Keeps the empty tab selected while the active space is locked.
+   *
+   * @param {MozTabbrowserTab} aTab - The tab about to be selected.
+   * @returns {boolean} Whether the selection was redirected to the empty tab.
+   */
+  shouldBlockTabSelection(aTab) {
+    if (
+      !aTab ||
+      aTab.hasAttribute("zen-empty-tab") ||
+      aTab.hasAttribute("zen-essential") ||
+      aTab.getAttribute("zen-workspace-id") !== this.activeWorkspace ||
+      !this.isSpaceLocked(this.activeWorkspace) ||
+      !this._emptyTab ||
+      this._emptyTab.closing
+    ) {
+      return false;
+    }
+    gBrowser.selectedTab = this._emptyTab;
+    return true;
+  }
+
   onBeforeTabSelect(aTab) {
     if (!aTab) {
       return false;
+    }
+    if (this.shouldBlockTabSelection(aTab)) {
+      return true;
     }
     const tabSpace = aTab.getAttribute("zen-workspace-id");
     if (
@@ -3113,8 +3218,16 @@ class nsZenWorkspaces {
     const containerId = workspace.containerTabId?.toString();
     const workspaces = this.getWorkspaces();
 
-    // Remember the tab being left, including favorites shared by both Spaces.
-    if (oldWorkspaceId && oldWorkspaceId !== workspace.uuid) {
+    // Remember the tab being left, including favorites shared by both Spaces,
+    // unless a locked Space only showed its empty tab.
+    if (
+      oldWorkspaceId &&
+      oldWorkspaceId !== workspace.uuid &&
+      !(
+        currentSelectedTab === this._emptyTab &&
+        this.isSpaceLocked(oldWorkspaceId)
+      )
+    ) {
       this.lastSelectedWorkspaceTabs[oldWorkspaceId] =
         gZenGlanceManager.getTabOrGlanceParent(currentSelectedTab);
     }
@@ -3123,7 +3236,10 @@ class nsZenWorkspaces {
     // An explicit tab command wins over a shared favorite. Ordinary Space
     // switches keep the current favorite visible when its container permits it,
     // without selecting an empty page or an old destination tab in between.
-    if (
+    // A locked Space keeps its empty tab selected.
+    if (!onInit && this._emptyTab && this.isSpaceLocked(workspace.uuid)) {
+      tabToSelect = this._emptyTab;
+    } else if (
       requestedTab?.isConnected &&
       this._shouldShowTab(requestedTab, workspace.uuid, containerId, workspaces)
     ) {
@@ -3199,7 +3315,6 @@ class nsZenWorkspaces {
       this.#spaceVisual?.paint?.();
     });
 
-    gZenUIManager.tabsWrapper.scrollbarWidth = "none";
     this.workspaceIcons.activeIndex = workspace.uuid;
     await this.#animateTabs(
       workspace,
@@ -3562,8 +3677,13 @@ class nsZenWorkspaces {
           if (!this.containerSpecificEssentials) {
             return true;
           }
+          // Only the essentials container declares "container"; a tab inside
+          // it carries the same number on "usercontextid".
+          const section = entry.target.closest(".zen-essentials-container");
           const userContextId = parseInt(
-            entry.target.getAttribute("container") || "0"
+            section?.getAttribute("container") ||
+              entry.target.getAttribute("usercontextid") ||
+              "0"
           );
           return this.#spaceContainerId(w) === userContextId;
         });
@@ -4037,6 +4157,9 @@ class nsZenWorkspaces {
   contextShareWorkspace() {
     const workspaceId =
       this.#contextMenuData?.workspaceId || this.activeWorkspace;
+    if (this.isSpaceLocked(workspaceId)) {
+      return;
+    }
     gZenShareManager.shareSpace(workspaceId);
   }
 

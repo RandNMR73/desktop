@@ -26,7 +26,14 @@ function fixture(width = 230, options = {}) {
     },
     beginSpaceSwipe: () => options.presentation,
   };
+  // Gecko's WebIDL brand check; these gestures target light-DOM listeners.
+  class ShadowRoot {
+    static isInstance(value) {
+      return value instanceof ShadowRoot;
+    }
+  }
   const context = vm.createContext({
+    ShadowRoot,
     SimpleGestureEvent: { DIRECTION_RIGHT: 1 },
     document: {
       documentElement: { matches: () => false },

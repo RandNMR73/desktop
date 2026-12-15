@@ -73,6 +73,7 @@ class nsHasPolyfill {
       observer,
       element,
       attributeFilter,
+      updateState,
       cancel() {
         if (raf) {
           const win = element.ownerGlobal || window;
@@ -103,6 +104,7 @@ class nsHasPolyfill {
           ? observer.attributeFilter
           : undefined,
       });
+      observer.updateState();
     }
   }
 

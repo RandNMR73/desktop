@@ -1,11 +1,11 @@
 diff --git a/browser/modules/URILoadingHelper.sys.mjs b/browser/modules/URILoadingHelper.sys.mjs
-index 6f88bf621d9c423954d59deb2798fb37303dd04e..e5a0be2a2a32af196d365cdde20433dcaec1ce55 100644
+index a809517..577edeb 100644
 --- a/browser/modules/URILoadingHelper.sys.mjs
 +++ b/browser/modules/URILoadingHelper.sys.mjs
-@@ -85,6 +85,14 @@ function openInWindow(url, params, sourceWindow) {
-   // restoring a persisted fullscreen sizemode and taking a Space of their own.
-   const CHROMELESS_FEATURES = `resizable,minimizable,titlebar,close,suppressinitialfullscreen${chromelessDimensions}`;
-   let features = `chrome,dialog=no,${chromeless ? CHROMELESS_FEATURES : "all"}`;
+@@ -93,6 +93,14 @@ function openInWindow(url, params, sourceWindow) {
+     // An explicit initial position prevents saved coordinates from overriding centering.
+     features += `,centerscreen,left=${left},top=${top}`;
+   }
 +  const littleWindow = params.zenLittleWindow
 +    ? ChromeUtils.importESModule(
 +        "resource:///modules/zen/ZenLittleWindow.sys.mjs"
@@ -17,7 +17,7 @@ index 6f88bf621d9c423954d59deb2798fb37303dd04e..e5a0be2a2a32af196d365cdde20433dc
    if (params.private) {
      features += ",private";
      // To prevent regular browsing data from leaking to private browsing sites,
-@@ -252,6 +260,12 @@ function openInWindow(url, params, sourceWindow) {
+@@ -260,6 +268,12 @@ function openInWindow(url, params, sourceWindow) {
      features,
      sa
    );
@@ -30,7 +30,7 @@ index 6f88bf621d9c423954d59deb2798fb37303dd04e..e5a0be2a2a32af196d365cdde20433dc
  }
  
  function openInCurrentTab(targetBrowser, url, uriObj, params) {
-@@ -572,7 +586,7 @@ export const URILoadingHelper = {
+@@ -582,7 +596,7 @@ export const URILoadingHelper = {
        // page. If a load request bounces off for the currently selected tab,
        // we'll open a new tab instead.
        let tab = w.gBrowser.getTabForBrowser(targetBrowser);
@@ -39,7 +39,7 @@ index 6f88bf621d9c423954d59deb2798fb37303dd04e..e5a0be2a2a32af196d365cdde20433dc
          where = "tab";
          targetBrowser = null;
        } else if (
-@@ -1029,7 +1043,7 @@ export const URILoadingHelper = {
+@@ -1039,7 +1053,7 @@ export const URILoadingHelper = {
          ignoreQueryString || replaceQueryString,
          ignoreFragmentWhenComparing
        );
@@ -48,7 +48,7 @@ index 6f88bf621d9c423954d59deb2798fb37303dd04e..e5a0be2a2a32af196d365cdde20433dc
        for (let i = 0; i < browsers.length; i++) {
          let browser = browsers[i];
          let browserCompare = cleanURL(
-@@ -1085,7 +1099,7 @@ export const URILoadingHelper = {
+@@ -1095,7 +1109,7 @@ export const URILoadingHelper = {
                }
                aSplitView.documentGlobal.focus();
              } else {
