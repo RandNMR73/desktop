@@ -1,5 +1,5 @@
 diff --git a/browser/components/customizableui/ToolbarContextMenu.sys.mjs b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
-index c87bd45858c9f10a64551cf5a5572c0ceb5507d0..9c7157c9ddd416dfe71fdb8e1b2e265e0682bca9 100644
+index c536237..b950978 100644
 --- a/browser/components/customizableui/ToolbarContextMenu.sys.mjs
 +++ b/browser/components/customizableui/ToolbarContextMenu.sys.mjs
 @@ -184,7 +184,7 @@ export var ToolbarContextMenu = {

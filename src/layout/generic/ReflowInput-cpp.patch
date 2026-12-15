@@ -1,12 +1,13 @@
 diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
+index e760b36..990f120 100644
 --- a/layout/generic/ReflowInput.cpp
 +++ b/layout/generic/ReflowInput.cpp
 @@ -7,6 +7,7 @@
  #include "mozilla/ReflowInput.h"
-
+ 
  #include <algorithm>
 +#include <cfloat>
-
+ 
  #include "AnchorPositioningUtils.h"
  #include "CounterStyleManager.h"
 @@ -14,6 +15,7 @@
@@ -14,25 +15,13 @@ diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
  #include "StickyScrollContainer.h"
  #include "mozilla/ScrollContainerFrame.h"
 +#include "mozilla/StaticPrefs_gfx.h"
+ #include "mozilla/ViewportFrame.h"
  #include "mozilla/WritingModes.h"
  #include "mozilla/dom/HTMLInputElement.h"
- #include "nsBlockFrame.h"
-@@ -2709,6 +2711,11 @@
-   nscoord externalLeading = aFontMetrics->ExternalLeading();
-   nscoord internalLeading = aFontMetrics->InternalLeading();
-   nscoord emHeight = aFontMetrics->EmHeight();
-+#ifdef XP_MACOSX
-+  if (StaticPrefs::gfx_font_rendering_arc_metrics_AtStartup()) {
-+    return emHeight + internalLeading + externalLeading;
-+  }
-+#endif
-   if (!internalLeading && !externalLeading) {
-     return NSToCoordRound(static_cast<float>(emHeight) *
-                           ReflowInput::kNormalLineHeightFactor);
-@@ -2716,12 +2723,12 @@
-   return emHeight + internalLeading + externalLeading;
+@@ -2648,12 +2650,12 @@ void ReflowInput::CalculateBlockSideMargins() {
+   }
  }
-
+ 
 -static inline nscoord ComputeLineHeight(const StyleLineHeight& aLh,
 -                                        const nsFont& aFont, nsAtom* aLanguage,
 -                                        bool aExplicitLanguage,
@@ -48,9 +37,9 @@ diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
    if (aLh.IsLength()) {
      nscoord result = aLh.AsLength().ToAppUnits();
      if (aFontSizeInflation != 1.0f) {
-@@ -2731,6 +2738,24 @@
+@@ -2663,6 +2665,24 @@ static inline nscoord ComputeLineHeight(const StyleLineHeight& aLh,
    }
-
+ 
    if (aLh.IsNumber()) {
 +#ifdef XP_MACOSX
 +    if (aPresContext &&
@@ -73,7 +62,21 @@ diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
      // For factor units the computed value of the line-height property
      // is found by multiplying the factor by the font's computed size
      // (adjusted for min-size prefs and text zoom).
-@@ -2787,21 +2812,20 @@
+@@ -2692,6 +2712,13 @@ static inline nscoord ComputeLineHeight(const StyleLineHeight& aLh,
+     // are zeros, we compensate for this by creating extra (external) leading.
+     // This is necessary because without this compensation, normal line height
+     // might look too tight.
++#ifdef XP_MACOSX
++    // Zen: Arc-compatible metrics use the font's own em height and leading,
++    // with no 1.2em compensation for fonts that have no leading.
++    if (StaticPrefs::gfx_font_rendering_arc_metrics_AtStartup()) {
++      return fm->EmHeight() + fm->InternalLeading() + fm->ExternalLeading();
++    }
++#endif
+     return fm->CalcNormalLineHeight();
+   }
+   // If we don't have a pres context, use a 1.2em fallback.
+@@ -2724,21 +2751,20 @@ void ReflowInput::SetLineHeight(nscoord aLineHeight) {
  nscoord ReflowInput::CalcLineHeight(const ComputedStyle& aStyle,
                                      nsPresContext* aPresContext,
                                      const nsIContent* aContent,
@@ -85,8 +88,9 @@ diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
    const bool vertical = wm.IsVertical() && !wm.IsSideways();
    return CalcLineHeight(lh, *aStyle.StyleFont(), aPresContext, vertical,
 -                        aContent, aFontSizeInflation);
--}
--
++                        aContent, aFontSizeInflation, aPreciseHeight);
+ }
+ 
 -nscoord ReflowInput::CalcLineHeight(const StyleLineHeight& aLh,
 -                                    const nsStyleFont& aRelativeToFont,
 -                                    nsPresContext* aPresContext,
@@ -94,9 +98,6 @@ diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
 -                                    const nsIContent* aContent,
 -                                    float aFontSizeInflation) {
 -  nscoord lineHeight = ComputeLineHeight(
-+                        aContent, aFontSizeInflation, aPreciseHeight);
-+}
-+
 +nscoord ReflowInput::CalcLineHeight(
 +    const StyleLineHeight& aLh, const nsStyleFont& aRelativeToFont,
 +    nsPresContext* aPresContext, bool aIsVertical, const nsIContent* aContent,
@@ -105,19 +106,19 @@ diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
        aLh, aRelativeToFont.mFont, aRelativeToFont.GetLangAtom(),
        aRelativeToFont.mExplicitLanguage, aPresContext, aIsVertical,
        aFontSizeInflation);
-@@ -2823,7 +2847,10 @@
+@@ -2760,7 +2786,10 @@ nscoord ReflowInput::CalcLineHeight(const StyleLineHeight& aLh,
      }
    }
-
+ 
 -  return lineHeight;
 +  if (aPreciseHeight) {
 +    *aPreciseHeight = lineHeight;
 +  }
 +  return NSToCoordRound(lineHeight);
  }
-
+ 
  nscoord ReflowInput::CalcLineHeightForCanvas(const StyleLineHeight& aLh,
-@@ -2832,9 +2859,9 @@
+@@ -2769,9 +2798,9 @@ nscoord ReflowInput::CalcLineHeightForCanvas(const StyleLineHeight& aLh,
                                               bool aExplicitLanguage,
                                               nsPresContext* aPresContext,
                                               WritingMode aWM) {
@@ -128,5 +129,5 @@ diff --git a/layout/generic/ReflowInput.cpp b/layout/generic/ReflowInput.cpp
 +      aLh, aRelativeToFont, aLanguage, aExplicitLanguage, aPresContext,
 +      aWM.IsVertical() && !aWM.IsSideways(), 1.0f));
  }
-
+ 
  bool SizeComputationInput::ComputeMargin(WritingMode aCBWM,

@@ -468,6 +468,10 @@ zen-workspace {
     transition: padding-top 0.1s;
   }
 
+  &[swipe-gesture] {
+    will-change: transform;
+  }
+
   :root:not([zen-sidebar-expanded='true']) & {
     width: 100%;
   }
@@ -750,4 +754,10 @@ zen-workspace {
     color: var(--arc-tooltip-key-title, var(--zen-space-tooltip-background));
     font: 600 11px -apple-system, system-ui, sans-serif;
   }
+}
+
+zen-workspace[locked] .workspace-arrowscrollbox {
+  filter: blur(6px);
+  opacity: var(--zen-opacity-60);
+  pointer-events: none;
 }

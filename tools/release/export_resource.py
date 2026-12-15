@@ -24,8 +24,8 @@ SOURCE_SCOPES = ("src", "configs", "surfer.json", "tools/native-theme-runtime")
 # These exact reviewed files change training or tests, not the reused engine.
 # Updating this list requires a new source review; there is no suffix exemption.
 NON_PACKAGED = {
-    "src/build/pgo/index-html.patch": "40c094d3706467c31b699abc876615882614cd3bcbefc99c67b206d624f3882e",
-    "src/build/pgo/profileserver-py.patch": "fb501fafd6ebd2494e8473e0564476c6690943cba6107b30d948d677281910b8",
+    "src/build/pgo/index-html.patch": "99058c8b3eb7491a6890d682c8e8d9d839ad3a3f5d29f496dafbc67114daa9b1",
+    "src/build/pgo/profileserver-py.patch": "232ced7f39aefaa1b633677de3fea1a146a344f2672f807ba132f692c46b9232",
     "src/zen/tests/library/browser.toml": "1cd7d8e6748b89b99191941f8801ef8abc18871187011d0fb3c52651f08bafac",
     "src/zen/tests/library/browser_library_space_tab_attributes.js": "e6e180493f5ac81cbc7e8626ca9a9f87791b64777494f87843c1544cb847df25",
 }

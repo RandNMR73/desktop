@@ -1,5 +1,5 @@
 diff --git a/layout/generic/nsTextPaintStyle.cpp b/layout/generic/nsTextPaintStyle.cpp
-index 185463a9c9065fe38eb966cc2606791c205a293f..248da214c387efc2f90add50ce20d0b3d85535f9 100644
+index 3691b36..1da3985 100644
 --- a/layout/generic/nsTextPaintStyle.cpp
 +++ b/layout/generic/nsTextPaintStyle.cpp
 @@ -4,8 +4,10 @@
@@ -273,7 +273,7 @@ index 185463a9c9065fe38eb966cc2606791c205a293f..248da214c387efc2f90add50ce20d0b3
 +  }
    const nsFrameSelection* frameSelection = mFrame->GetConstFrameSelection();
    const Selection* selection =
-       frameSelection->GetSelection(SelectionType::eFind);
+       frameSelection->GetExistingSelection(SelectionType::eFind);
 @@ -239,7 +483,7 @@ bool nsTextPaintStyle::GetTargetTextColor(nscolor* aForeColor) {
        (mTargetTextPseudoStyle->HasAuthorOrUserSpecifiedTextColor() ||
         mTargetTextPseudoStyle->HasAuthorOrUserSpecifiedBorderOrBackground())) {

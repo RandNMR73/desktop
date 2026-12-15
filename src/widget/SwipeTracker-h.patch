@@ -1,4 +1,5 @@
 diff --git a/widget/SwipeTracker.h b/widget/SwipeTracker.h
+index 4fc41aa..ce632a5 100644
 --- a/widget/SwipeTracker.h
 +++ b/widget/SwipeTracker.h
 @@ -8,6 +8,7 @@
@@ -9,7 +10,7 @@ diff --git a/widget/SwipeTracker.h b/widget/SwipeTracker.h
  #include "mozilla/RefPtr.h"
  #include "mozilla/TimeStamp.h"
  #include "mozilla/layers/AxisPhysicsMSDModel.h"
-@@ -74,6 +75,10 @@
+@@ -80,6 +81,10 @@ class SwipeTracker final : public nsARefreshObserver {
      return mAllowedDirections & mSwipeDirection;
    }
    double SwipeSuccessTargetValue() const;
@@ -20,12 +21,14 @@ diff --git a/widget/SwipeTracker.h b/widget/SwipeTracker.h
    double ClampToAllowedRange(double aGestureAmount) const;
    bool ComputeSwipeSuccess() const;
    void StartAnimating(double aStartValue, double aTargetValue);
-@@ -90,6 +95,10 @@
+@@ -95,8 +100,12 @@ class SwipeTracker final : public nsARefreshObserver {
+   TimeStamp mLastEventTimeStamp;
    TimeStamp mLastAnimationFrameTime;
    const uint32_t mAllowedDirections;
 -  const uint32_t mSwipeDirection;
 +  // A consumer may rebase the direction when handing a swipe to an edge.
 +  uint32_t mSwipeDirection;
+   const SwipeInputSource mInputSource;
 +  bool mConsumerHandlesRelease = false;
 +  Maybe<double> mConsumerThreshold;
 +  Maybe<double> mConsumerVelocityContribution;

@@ -2855,39 +2855,52 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
           return;
         }
 
+        const restoredTabs = new Set();
         const deserializeNode = nodeData => {
           if (nodeData.type === "leaf") {
             const tab = document.getElementById(nodeData.tabId);
-            if (!tab) {
+            if (!group.tabs.includes(tab) || restoredTabs.has(tab)) {
               return null;
             }
+            restoredTabs.add(tab);
             return new nsSplitLeafNode(tab, nodeData.sizeInParent);
           }
 
+          const children = nodeData.children
+            .map(childData => deserializeNode(childData))
+            .filter(Boolean);
+          if (!children.length) {
+            return null;
+          }
+          if (children.length === 1) {
+            children[0].sizeInParent = nodeData.sizeInParent;
+            return children[0];
+          }
+          const total = children.reduce((sum, c) => sum + c.sizeInParent, 0);
+          children.forEach(c => (c.sizeInParent *= 100 / total));
           const splitter = new nsSplitNode(
             nodeData.direction,
             nodeData.sizeInParent
           );
-          splitter._children = [];
-
-          for (const childData of nodeData.children) {
-            const childNode = deserializeNode(childData);
-            if (childNode) {
-              childNode.parent = splitter;
-              splitter._children.push(childNode);
-            }
-          }
-
+          splitter.children = children;
           return splitter;
         };
 
         const layout = deserializeNode(groupData.layoutTree);
         const splitData = this.splitTabs(group.tabs, groupData.gridType, -1);
-        if (splitData) {
-          splitData.layoutTree = layout;
-          splitData.expandedTab = splitData.tabs.find(tab => tab.id === groupData.expandedTabId);
-        } else {
+        if (!splitData) {
           gBrowser.removeTabGroup(group);
+        } else {
+          // A stale or partial saved tree would leave panes without a slot;
+          // keep the freshly computed layout then.
+          if (
+            layout?.children &&
+            restoredTabs.size === splitData.tabs.length &&
+            splitData.tabs.every(tab => restoredTabs.has(tab))
+          ) {
+            splitData.layoutTree = layout;
+          }
+          splitData.expandedTab = splitData.tabs.find(tab => tab.id === groupData.expandedTabId);
         }
       } catch (e) {
         console.error("Error restoring split view session data:", e);
@@ -2936,14 +2949,18 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
     return true;
   }
 
+  /** Recomputes styles, without the layout a rect read would also cost. */
+  #flushStyle() {
+    return window.getComputedStyle(this.tabBrowserPanel).transitionProperty;
+  }
+
   #withoutSplitViewTransition(callback) {
     this.tabBrowserPanel.classList.add("zen-split-view-no-transition");
     try {
       return callback();
     } finally {
-      requestAnimationFrame(() => {
-        this.tabBrowserPanel.classList.remove("zen-split-view-no-transition");
-      }, 0);
+      this.#flushStyle();
+      this.tabBrowserPanel.classList.remove("zen-split-view-no-transition");
     }
   }
 

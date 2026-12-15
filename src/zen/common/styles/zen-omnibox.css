@@ -95,7 +95,7 @@
 }
 
 #urlbar-container {
-  padding-block: 0 !important;
+  padding-block: 0;
 }
 
 :root[zen-single-toolbar="true"] {
@@ -109,15 +109,15 @@
   --urlbarview-separator-color: light-dark(rgb(233, 233, 233), rgb(46 46 47));
   --urlbarview-background-color-hover: var(--toolbarbutton-background-color-hover);
   border-radius: calc(var(--toolbarbutton-border-radius) - 2px);
-  --urlbarview-results-padding: 12px !important;
-  --urlbar-container-height: 48px !important;
+  --urlbarview-results-padding: 12px;
+  --urlbar-container-height: 48px;
   --urlbar-input-container-border: none;
 
   --urlbar-margin-inline: 5px;
   --urlbar-container-padding: 4px;
 
-  --urlbar-icon-border-radius: 8px !important;
-  --urlbar-inner-border-radius: 8px !important;
+  --urlbar-icon-border-radius: 8px;
+  --urlbar-inner-border-radius: 8px;
 
   --urlbarview-row-min-height: 45px;
 
@@ -164,14 +164,12 @@
   }
 
   border: none !important;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 #urlbar[focused="true"]:not([suppress-focus-border]) > .urlbar-background,
 #searchbar:focus-within {
   outline: none !important;
-  outline-offset: none !important;
-  outline-color: none !important;
 }
 
 #urlbar:not([breakout-extend]) {
@@ -201,7 +199,7 @@
 #identity-icon-box,
 #identity-permission-box {
   margin-top: auto;
-  outline: none !important;
+  outline: none;
 
   margin-bottom: auto;
   padding: 6px !important;
@@ -294,22 +292,22 @@
 /* stylelint-disable-next-line media-query-no-invalid */
 @media -moz-pref("zen.urlbar.single-toolbar-show-copy-url", false) {
   :root[zen-single-toolbar="true"] #zen-copy-url-button {
-    display: none !important;
+    display: none;
   }
 }
 
 /* stylelint-disable-next-line media-query-no-invalid */
 @media not -moz-pref("zen.urlbar.show-pip-button") {
   #picture-in-picture-button {
-    display: none !important;
+    display: none;
   }
 }
 
 .urlbar-page-action,
 #tracking-protection-icon-container {
-  padding: 0 !important;
-  justify-content: center !important;
-  align-items: center !important;
+  padding: 0;
+  justify-content: center;
+  align-items: center;
   margin: 0;
 
   :root[zen-single-toolbar="true"] & {
@@ -377,7 +375,7 @@
     /* stylelint-disable-next-line media-query-no-invalid */
     @media -moz-pref("zen.theme.acrylic-urlbar") and (not (prefers-reduced-transparency: reduce))  {
       :root:not([zen-no-acrylic="true"]) & {
-        backdrop-filter: var(--zen-backdrop-underlay) blur(40px) !important;
+        backdrop-filter: blur(40px) !important;
       }
     }
   }
@@ -422,8 +420,8 @@
   #notification-popup-box {
     align-items: center;
     justify-content: center;
-    height: unset !important;
-    background: transparent !important;
+    height: unset;
+    background: transparent;
 
     & > image {
       margin-top: auto;
@@ -442,7 +440,7 @@
 }
 
 :root:not([zen-single-toolbar="true"]) {
-  --urlbar-icon-border-radius: 6px !important;
+  --urlbar-icon-border-radius: 6px;
 
   #notification-popup-box {
     margin: 0 4px 0 0 !important;
@@ -465,8 +463,8 @@
 }
 
 .popup-notification-dropmarker {
-  border-top-left-radius: 0 !important;
-  border-bottom-left-radius: 0 !important;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 .searchbar-engine-one-off-item {
@@ -505,9 +503,9 @@
 
 #nav-bar,
 #zen-sidebar-top-buttons {
-  min-height: var(--zen-toolbar-height) !important;
-  height: var(--zen-toolbar-height) !important;
-  max-height: var(--zen-toolbar-height) !important;
+  min-height: var(--zen-toolbar-height);
+  height: var(--zen-toolbar-height);
+  max-height: var(--zen-toolbar-height);
   display: flex;
   align-items: center;
 }
@@ -598,7 +596,7 @@
 /* stylelint-disable-next-line media-query-no-invalid */
 @media not -moz-pref("zen.urlbar.show-protections-icon") {
   #tracking-protection-icon-container {
-    display: none !important;
+    display: none;
   }
 }
 
@@ -658,7 +656,7 @@
 }
 
 .urlbarView-userContext {
-  border-top: none !important;
+  border-top: none;
 }
 
 .urlbarView-shortcutContent {
@@ -671,7 +669,7 @@
   margin-right: 2px;
 
   &:empty {
-    display: none !important;
+    display: none;
   }
 }
 
@@ -693,7 +691,7 @@
   align-items: center;
   gap: 6px;
   display: flex;
-  color: color-mix(in srgb, var(--zen-primary-color), currentColor 95%) !important;
+  color: color-mix(in srgb, var(--zen-primary-color), currentColor 95%);
 
   & img {
     -moz-context-properties: fill;
@@ -703,7 +701,7 @@
   }
 
   &[hidden] {
-    display: none !important;
+    display: none;
   }
 }
 
@@ -768,7 +766,7 @@
 }
 
 .urlbarView-no-wrap {
-  align-items: center !important;
+  align-items: center;
   position: relative;
 }
 
@@ -852,7 +850,7 @@
   overflow-y: auto;
   scrollbar-width: none;
   margin-block-end: calc(var(--urlbarview-results-padding) - 2px);
-  padding-block-end: 0 !important;
+  padding-block-end: 0;
 
   & .action-contextualidentity {
     display: none;
@@ -920,7 +918,98 @@
 /* stylelint-disable-next-line media-query-no-invalid */
 @media not -moz-pref("zen.urlbar.show-contextual-id") {
   #userContext-icons {
-    display: none !important;
+    display: none;
+  }
+}
+
+#urlbar[zen-urlbar-notification][noresults]::after {
+  content: "";
+  display: block;
+  height: var(--zen-urlbar-notification-height);
+}
+
+#zen-urlbar-notification {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--zen-urlbar-notification-height);
+  gap: var(--zen-space-12);
+  padding-inline: var(--zen-space-16);
+  background-color: var(--zen-dialog-background);
+  background-image: linear-gradient(color-mix(in srgb, black 25%, transparent) 0 0);
+  font-size: var(--zen-font-size-13);
+  translate: 0 100%;
+  opacity: 0;
+  transition:
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.3s ease-out;
+
+  &[shown] {
+    translate: 0 0;
+    opacity: 1;
+  }
+
+  button {
+    appearance: none;
+    margin: 0;
+    padding: var(--zen-space-6) var(--zen-space-14) !important;
+    border: none;
+    border-radius: var(--zen-border-radius-8);
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+    color: inherit;
+    font-weight: var(--zen-font-weight-medium);
+    -moz-window-dragging: no-drag;
+
+    &:hover {
+      background-color: color-mix(in srgb, currentColor 16%, transparent);
+    }
+
+    &:focus-visible {
+      outline: var(--focus-outline);
+      outline-offset: var(--focus-outline-offset);
+    }
+  }
+}
+
+#zen-urlbar-notification-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  list-style-image: url("chrome://global/skin/icons/info.svg");
+  -moz-context-properties: fill;
+  fill: currentColor;
+  opacity: var(--zen-opacity-60);
+}
+
+#zen-urlbar-notification-title {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+#zen-urlbar-notification-description {
+  margin: 0;
+  opacity: var(--zen-opacity-60);
+}
+
+/* Sits under the window's own background, so it only shows where everything
+   above it is translucent, and gives the acrylic address bar something opaque
+   to blur on a see-through window. */
+#zen-urlbar-underlay {
+  display: none;
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  background-color: light-dark(white, black);
+  /* Matches the fork's #urlbar[breakout-extend] radius (15px), so the box
+     needs no style read to follow it. */
+  border-radius: 15px;
+  /* Nothing inside it and its size is written from JS as the address bar
+     grows, so keep that out of the rest of the window's layout. */
+  contain: strict;
+
+  /* stylelint-disable-next-line media-query-no-invalid */
+  @media -moz-pref("zen.theme.acrylic-urlbar") and (not (prefers-reduced-transparency: reduce)) {
+    :root:not([zen-no-acrylic="true"]) &[shown] {
+      display: block;
+    }
   }
 }
 

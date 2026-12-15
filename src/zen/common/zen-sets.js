@@ -28,6 +28,9 @@
 
   const WORKSPACE_SWITCH_COMMAND_PREFIX = "cmd_zenWorkspaceSwitch";
 
+  const IS_BROWSER_WINDOW =
+    document.documentElement.getAttribute("windowtype") == "navigator:browser";
+
   /**
    * Handlers for the <command> elements of <commandset id="zenCommandSet">
    */
@@ -63,6 +66,8 @@
     cmd_zenUnloadWorkspace: () => gZenWorkspaces.unloadWorkspace(),
     cmd_zenUnloadAllOtherWorkspace: () =>
       gZenWorkspaces.unloadAllOtherWorkspaces(),
+    cmd_zenToggleSpaceLock: () => gZenWorkspaces.toggleSpaceLock(),
+    cmd_zenLockSpacesNow: () => gZenWorkspaces.lockSpacesNow(),
     cmd_zenOpenSpaceRoutingSettings: () =>
       gZenSpaceRoutingManager.openSpaceRoutingDialog(window),
 
@@ -73,6 +78,14 @@
     cmd_zenSplitViewUnsplit: () => gZenViewSplitter.toggleShortcut("unsplit"),
     cmd_zenSplitViewClosePane: () => gZenViewSplitter.closeSelectedPane(),
     cmd_zenSplitViewExpand: () => gZenViewSplitter.expandSelectedPane(),
+    cmd_zenToggleSiteDataPanel: event => {
+      const button = event.sourceEvent.target;
+      if (button.classList.contains("zen-browser-toolbar-developer-mark")) {
+        window.gZenSiteDataPanel.togglePanel(event);
+      } else {
+        window.gZenSiteDataPanel.togglePanel(event, button);
+      }
+    },
     cmd_zenSplitViewContextMenu: () => gZenViewSplitter.contextSplitTabs(),
     cmd_zenCtxShareSplitView: () => gZenViewSplitter.contextShareSplitView(),
     cmd_zenSplitViewLinkInNewTab: () => gZenViewSplitter.splitLinkInNewTab(),
@@ -280,6 +293,11 @@
       return;
     }
     const id = event.target.id;
+    // macOS loads this into non-browser windows too (macWindow.inc.xhtml);
+    // Zen commands, including the little window, only act in browser windows.
+    if (!IS_BROWSER_WINDOW) {
+      return;
+    }
     const handler = ZEN_COMMANDS[id];
     if (handler) {
       handler(event);
@@ -308,7 +326,11 @@
     "command",
     event => {
       const tab = ZEN_LIBRARY_TARGETS[event.target.id];
-      if (!tab || !Services.prefs.getBoolPref("zen.library.enabled")) {
+      if (
+        !tab ||
+        !IS_BROWSER_WINDOW ||
+        !Services.prefs.getBoolPref("zen.library.enabled")
+      ) {
         return;
       }
       event.stopPropagation();

@@ -184,6 +184,9 @@ export class nsZenWorkspace extends MozXULElement {
     this.scrollbox.addEventListener("wheel", this, true);
     this.scrollbox.addEventListener("underflow", this);
     this.scrollbox.addEventListener("overflow", this);
+    gZenWorkspaces._swipeManager?.attachWorkspaceSwipeGestures(
+      this.scrollbox.shadowRoot
+    );
 
     const indicatorName = this.indicator.querySelector(
       ".zen-current-workspace-indicator-name"
@@ -345,12 +348,21 @@ export class nsZenWorkspace extends MozXULElement {
   }
 
   set active(value) {
+    value = !!value;
+    if (this.active === value) {
+      // Re-activating the same Space still refreshes the palette marks.
+      if (value) {
+        this.#markBackground();
+      }
+      return;
+    }
     if (value) {
       this.setAttribute("active", "true");
       this.#markBackground();
     } else {
       this.removeAttribute("active");
     }
+    this.inert = !value;
     this.#updateOverflow();
   }
 
@@ -413,6 +425,21 @@ export class nsZenWorkspace extends MozXULElement {
     background.after(ghost);
     ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-in-out" })
       .finished.then(() => ghost.remove(), () => ghost.remove());
+  }
+
+  get locked() {
+    return this.hasAttribute("locked");
+  }
+
+  set locked(value) {
+    value = !!value;
+    if (this.locked === value) {
+      return;
+    }
+    this.toggleAttribute("locked", value);
+    if (this.scrollbox) {
+      this.scrollbox.inert = value;
+    }
   }
 
   get hasPinnedTabs() {

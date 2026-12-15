@@ -682,16 +682,12 @@
       z-index: 1;
     }
 
+    /* The base ::before box and its hover scales come from .zen-raised-button
+       (zen-buttons.css); keep the fork's look where it differs. */
     &::before {
-      content: "";
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      will-change: transform;
+      left: auto;
 
       @media (-moz-platform: macos) {
-        background: linear-gradient(to bottom, light-dark(rgb(255, 255, 255), rgb(34, 34, 34)), light-dark(rgb(246, 246, 246), rgb(21, 21, 21)));
-
         box-shadow:
           0 1px 2px rgba(0, 0, 0, 0.1),
           inset 0 1px 0 light-dark(transparent, rgba(255, 255, 255, 0.15));
@@ -702,11 +698,8 @@
 
       @media not (-moz-platform: macos) {
         border-radius: 4px;
-        background-color: color-mix(in srgb, currentcolor 6%, transparent);
+        backdrop-filter: none;
       }
-
-      transition: transform 0.12s ease-in-out;
-      box-sizing: border-box;
     }
 
     &.active {
@@ -715,14 +708,6 @@
       &::before {
         background: var(--zen-sidebar-themed-icon-fill);
       }
-    }
-
-    &:hover::before {
-      transform: scale(1.03);
-    }
-
-    &:active:hover::before {
-      transform: scale(0.97);
     }
   }
 }

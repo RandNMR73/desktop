@@ -1,14 +1,16 @@
+diff --git a/browser/components/tabbrowser/content/tab-context-menu.js b/browser/components/tabbrowser/content/tab-context-menu.js
+index 068b070..aba3044 100644
 --- a/browser/components/tabbrowser/content/tab-context-menu.js
 +++ b/browser/components/tabbrowser/content/tab-context-menu.js
-@@ -493,6 +493,7 @@
+@@ -523,6 +523,7 @@ var TabContextMenu = {
    },
    // eslint-disable-next-line complexity
    updateContextMenu(aPopupMenu) {
 +    gZenPinnedTabManager.restoreFavoriteContextMenu();
      this._ensureMenuArranged(aPopupMenu);
-
+ 
      let triggerTab =
-@@ -846,13 +847,15 @@
+@@ -896,13 +897,15 @@ var TabContextMenu = {
      );
      contextUnpinSelectedTabs.hidden =
        !this.contextTab.pinned || !this.multiselected;
@@ -25,11 +27,11 @@
        TabContextMenu.GenAI.buildTabMenu(
          document.getElementById("context_askChat"),
          this
-@@ -1111,6 +1114,7 @@
+@@ -1181,6 +1184,7 @@ var TabContextMenu = {
            : "context_moveTabOptions"
        )
      );
 +    gZenPinnedTabManager.arrangeFavoriteContextMenu(aPopupMenu, this.contextTab);
    },
-
-   _createTabGroupMenuItem(group, isSaved) {
+ 
+   _populateAddToGroupMenu(openGroups, savedGroups) {

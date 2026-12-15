@@ -1,25 +1,26 @@
 diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering.cpp
+index 1048e41..0f0b3fc 100644
 --- a/layout/painting/nsCSSRendering.cpp
 +++ b/layout/painting/nsCSSRendering.cpp
-@@ -19,6 +19,7 @@
+@@ -20,6 +20,7 @@
  #include "gfxDrawable.h"
  #include "gfxFont.h"
  #include "gfxGradientCache.h"
 +#include "gfxPlatform.h"
  #include "gfxUtils.h"
  #include "imgIContainer.h"
- #include "mozilla/ComputedStyle.h"
-@@ -601,7 +602,8 @@
+ #include "mozilla/CSSClipPathInstance.h"
+@@ -603,7 +604,8 @@ void nsCSSRendering::ComputePixelRadii(const nsRectCornerRadii& aRadii,
    }
  }
-
+ 
 -static Maybe<nsStyleBorder> GetBorderIfVisited(const ComputedStyle& aStyle) {
 +static Maybe<nsStyleBorder> GetBorderIfVisited(const ComputedStyle& aStyle,
 +                                               const nsIFrame* aFrame) {
    Maybe<nsStyleBorder> result;
    // Don't check RelevantLinkVisited here, since we want to take the
    // same amount of time whether or not it's true.
-@@ -613,9 +615,13 @@
+@@ -615,9 +617,13 @@ static Maybe<nsStyleBorder> GetBorderIfVisited(const ComputedStyle& aStyle) {
    result.emplace(*aStyle.StyleBorder());
    auto& newBorder = result.ref();
    for (const auto side : mozilla::AllPhysicalSides()) {
@@ -34,18 +35,18 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +            : StyleColor::FromColor(
 +                  aStyle.GetVisitedDependentColor(field, aFrame));
    }
-
+ 
    return result;
-@@ -627,7 +633,7 @@
+@@ -629,7 +635,7 @@ ImgDrawResult nsCSSRendering::PaintBorder(
      ComputedStyle* aStyle, PaintBorderFlags aFlags, Sides aSkipSides) {
    AUTO_PROFILER_LABEL("nsCSSRendering::PaintBorder", GRAPHICS);
-
+ 
 -  Maybe<nsStyleBorder> visitedBorder = GetBorderIfVisited(*aStyle);
 +  Maybe<nsStyleBorder> visitedBorder = GetBorderIfVisited(*aStyle, aForFrame);
    return PaintBorderWithStyleBorder(
        aPresContext, aRenderingContext, aForFrame, aDirtyRect, aBorderArea,
        visitedBorder.refOr(*aStyle->StyleBorder()), aStyle, aFlags, aSkipSides);
-@@ -637,7 +643,7 @@
+@@ -639,7 +645,7 @@ Maybe<nsCSSBorderRenderer> nsCSSRendering::CreateBorderRenderer(
      nsPresContext* aPresContext, DrawTarget* aDrawTarget, nsIFrame* aForFrame,
      const nsRect& aDirtyRect, const nsRect& aBorderArea, ComputedStyle* aStyle,
      bool* aOutBorderIsEmpty, Sides aSkipSides) {
@@ -54,7 +55,7 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
    return CreateBorderRendererWithStyleBorder(
        aPresContext, aDrawTarget, aForFrame, aDirtyRect, aBorderArea,
        visitedBorder.refOr(*aStyle->StyleBorder()), aStyle, aOutBorderIsEmpty,
-@@ -652,7 +658,7 @@
+@@ -654,7 +660,7 @@ ImgDrawResult nsCSSRendering::CreateWebRenderCommandsForBorder(
      mozilla::layers::RenderRootStateManager* aManager,
      nsDisplayListBuilder* aDisplayListBuilder) {
    const auto* style = aForFrame->Style();
@@ -63,12 +64,12 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
    return nsCSSRendering::CreateWebRenderCommandsForBorderWithStyleBorder(
        aItem, aForFrame, aBorderArea, aBuilder, aResources, aSc, aManager,
        aDisplayListBuilder, visitedBorder.refOr(*style->StyleBorder()));
-@@ -784,11 +790,18 @@
-
+@@ -793,11 +799,18 @@ static nsCSSBorderRenderer ConstructBorderRenderer(
+ 
    StyleBorderStyle borderStyles[4];
    nscolor borderColors[4];
 +  DeviceColor borderDeviceColors[4];
-
+ 
    // pull out styles, colors
    for (const auto i : mozilla::AllPhysicalSides()) {
      borderStyles[i] = aStyleBorder.GetBorderStyle(i);
@@ -81,9 +82,9 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +                            aForFrame)
 +            : ToDeviceColor(borderColors[i]);
    }
-
+ 
    PrintAsFormatString(
-@@ -800,7 +813,8 @@
+@@ -809,7 +822,8 @@ static nsCSSBorderRenderer ConstructBorderRenderer(
        aPresContext, aDrawTarget, dirtyRect, joinedBorderAreaPx, borderStyles,
        borderWidths, bgRadii, /* aInset = */ Margin(), borderColors,
        !aForFrame->BackfaceIsHidden(),
@@ -91,9 +92,18 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +      *aNeedsClip ? Some(NSRectToRect(aBorderArea, oneDevPixel)) : Nothing(),
 +      borderDeviceColors);
  }
-
- ImgDrawResult nsCSSRendering::PaintBorderWithStyleBorder(
-@@ -1016,16 +1030,24 @@
+ 
+ static nsRect BorderShapeRefBox(StyleBorderShapeGeometryBox aBox,
+@@ -885,7 +899,7 @@ ImgDrawResult nsCSSRendering::PaintBorderShape(
+   const mozilla::Side relevantSide =
+       BorderShapeRelevantSide(aForFrame, aStyleBorder);
+   const nscolor color = aStyle->GetVisitedDependentColor(
+-      nsStyleBorder::BorderColorFieldFor(relevantSide));
++      nsStyleBorder::BorderColorFieldFor(relevantSide), aForFrame);
+   const ColorPattern pattern(ToDeviceColor(color));
+ 
+   if (components.Length() == 1) {
+@@ -1149,16 +1163,24 @@ nsCSSRendering::CreateBorderRendererForNonThemedOutline(
    // This handles treating the initial color as 'currentColor'; if we
    // ever want 'invert' back we'll need to do a bit of work here too.
    nscolor outlineColor =
@@ -101,7 +111,7 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +      aStyle->GetVisitedDependentColor(&nsStyleOutline::mOutlineColor, aForFrame);
    nscolor outlineColors[4] = {outlineColor, outlineColor, outlineColor,
                                outlineColor};
-
+ 
 +  auto outlineDeviceColor =
 +      gfxPlatform::UsesNativeDisplayP3()
 +          ? ToDeviceColor(aStyle->GetVisitedDependentAbsoluteColor(
@@ -111,7 +121,7 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +  DeviceColor outlineDeviceColors[4] = {outlineDeviceColor, outlineDeviceColor,
 +                                        outlineDeviceColor, outlineDeviceColor};
    Rect dirtyRect = NSRectToRect(aDirtyRect, oneDevPixel);
-
+ 
 -  return Some(nsCSSBorderRenderer(aPresContext, aDrawTarget, dirtyRect, oRect,
 -                                  outlineStyles, outlineWidths, outlineRadii,
 -                                  outlineInset, outlineColors,
@@ -121,12 +131,12 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +      outlineRadii, outlineInset, outlineColors, !aForFrame->BackfaceIsHidden(),
 +      Nothing(), outlineDeviceColors));
  }
-
+ 
  void nsCSSRendering::PaintNonThemedOutline(nsPresContext* aPresContext,
-@@ -1363,12 +1385,11 @@
+@@ -1496,12 +1518,11 @@ bool nsCSSRendering::HasBoxShadowNativeTheme(nsIFrame* aFrame,
    return false;
  }
-
+ 
 -gfx::sRGBColor nsCSSRendering::GetShadowColor(const StyleSimpleShadow& aShadow,
 -                                              nsIFrame* aFrame,
 -                                              float aOpacity) {
@@ -140,37 +150,37 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
    color.a *= aOpacity;
    return color;
  }
-@@ -1485,7 +1506,8 @@
+@@ -1618,7 +1639,8 @@ void nsCSSRendering::PaintBoxShadowOuter(nsPresContext* aPresContext,
      shadowGfxRectPlusBlur.RoundOut();
      MaybeSnapToDevicePixels(shadowGfxRectPlusBlur, aDrawTarget, true);
-
+ 
 -    sRGBColor gfxShadowColor = GetShadowColor(shadow.base, aForFrame, aOpacity);
 +    DeviceColor gfxShadowColor =
 +        GetShadowColor(shadow.base, aForFrame, aOpacity);
-
+ 
      if (nativeTheme) {
        nsContextBoxBlur blurringArea;
-@@ -1505,7 +1527,7 @@
+@@ -1638,7 +1660,7 @@ void nsCSSRendering::PaintBoxShadowOuter(nsPresContext* aPresContext,
        MOZ_ASSERT(shadowContext == blurringArea.GetContext());
-
+ 
        aRenderingContext.Save();
 -      aRenderingContext.SetColor(gfxShadowColor);
 +      aRenderingContext.SetDeviceColor(gfxShadowColor);
-
+ 
        // Draw the shape of the frame so it can be blurred. Recall how
        // nsContextBoxBlur doesn't make any temporary surfaces if blur is 0 and
-@@ -1769,7 +1791,7 @@
+@@ -1902,7 +1924,7 @@ void nsCSSRendering::PaintBoxShadowInner(nsPresContext* aPresContext,
      Rect shadowGfxRect = NSRectToRect(paddingRect, oneDevPixel);
      shadowGfxRect.Round();
-
+ 
 -    sRGBColor shadowColor = GetShadowColor(shadow.base, aForFrame, 1.0);
 +    DeviceColor shadowColor = GetShadowColor(shadow.base, aForFrame, 1.0);
      aRenderingContext.Save();
-
+ 
      // This clips the outside border radius.
-@@ -2329,7 +2351,8 @@
+@@ -2466,7 +2488,8 @@ enum class ScrollbarColorKind {
  };
-
+ 
  static Maybe<nscolor> CalcScrollbarColor(nsIFrame* aFrame,
 -                                         ScrollbarColorKind aKind) {
 +                                         ScrollbarColorKind aKind,
@@ -178,21 +188,19 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
    ComputedStyle* scrollbarStyle = nsLayoutUtils::StyleForScrollbar(aFrame);
    const auto& colors = scrollbarStyle->StyleUI()->mScrollbarColor;
    if (colors.IsAuto()) {
-@@ -2338,16 +2361,20 @@
+@@ -2475,16 +2498,20 @@ static Maybe<nscolor> CalcScrollbarColor(nsIFrame* aFrame,
    const auto& color = aKind == ScrollbarColorKind::Thumb
                            ? colors.AsColors().thumb
                            : colors.AsColors().track;
 -  return Some(color.CalcColor(*scrollbarStyle));
--}
--
--static nscolor GetBackgroundColor(nsIFrame* aFrame,
--                                  const ComputedStyle* aStyle) {
 +  if (aAbsoluteColor) {
 +    *aAbsoluteColor = color.ResolveColor(scrollbarStyle->StyleText()->mColor);
 +  }
 +  return Some(color.CalcColor(*scrollbarStyle, aFrame));
-+}
-+
+ }
+ 
+-static nscolor GetBackgroundColor(nsIFrame* aFrame,
+-                                  const ComputedStyle* aStyle) {
 +static nscolor GetBackgroundColor(
 +    nsIFrame* aFrame, const ComputedStyle* aStyle,
 +    StyleAbsoluteColor* aAbsoluteColor = nullptr) {
@@ -206,7 +214,7 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
          return *overrideColor;
        }
        break;
-@@ -2355,8 +2382,8 @@
+@@ -2492,8 +2519,8 @@ static nscolor GetBackgroundColor(nsIFrame* aFrame,
      case StyleAppearance::ScrollbarVertical:
      case StyleAppearance::ScrollbarHorizontal:
      case StyleAppearance::Scrollcorner: {
@@ -217,26 +225,24 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
          return *overrideColor;
        }
        break;
-@@ -2364,23 +2391,34 @@
+@@ -2501,23 +2528,34 @@ static nscolor GetBackgroundColor(nsIFrame* aFrame,
      default:
        break;
    }
 -  return aStyle->GetVisitedDependentColor(&nsStyleBackground::mBackgroundColor);
--}
--
--nscolor nsCSSRendering::DetermineBackgroundColor(nsPresContext* aPresContext,
--                                                 const ComputedStyle* aStyle,
--                                                 nsIFrame* aFrame,
--                                                 bool& aDrawBackgroundImage,
--                                                 bool& aDrawBackgroundColor) {
 +  if (aAbsoluteColor) {
 +    *aAbsoluteColor = aStyle->GetVisitedDependentAbsoluteColor(
 +        &nsStyleBackground::mBackgroundColor);
 +  }
 +  return aStyle->GetVisitedDependentColor(&nsStyleBackground::mBackgroundColor,
 +                                          aFrame);
-+}
-+
+ }
+ 
+-nscolor nsCSSRendering::DetermineBackgroundColor(nsPresContext* aPresContext,
+-                                                 const ComputedStyle* aStyle,
+-                                                 nsIFrame* aFrame,
+-                                                 bool& aDrawBackgroundImage,
+-                                                 bool& aDrawBackgroundColor) {
 +nscolor nsCSSRendering::DetermineBackgroundColor(
 +    nsPresContext* aPresContext, const ComputedStyle* aStyle, nsIFrame* aFrame,
 +    bool& aDrawBackgroundImage, bool& aDrawBackgroundColor,
@@ -244,7 +250,7 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
    auto shouldPaint = aFrame->ComputeShouldPaintBackground();
    aDrawBackgroundImage = shouldPaint.mImage;
    aDrawBackgroundColor = shouldPaint.mColor;
-
+ 
    const nsStyleBackground* bg = aStyle->StyleBackground();
 +  const bool preserveGamut = aDeviceColor && gfxPlatform::UsesNativeDisplayP3();
    nscolor bgColor;
@@ -262,17 +268,17 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
        aDrawBackgroundColor = false;
      }
    } else {
-@@ -2393,6 +2431,9 @@
-       aDrawBackgroundColor = true;
+@@ -2531,6 +2569,9 @@ nscolor nsCSSRendering::DetermineBackgroundColor(nsPresContext* aPresContext,
      } else {
        bgColor = NS_RGBA(0, 0, 0, 0);
-+    }
+     }
 +    if (aDeviceColor) {
 +      *aDeviceColor = ToDeviceColor(bgColor);
-     }
++    }
    }
-
-@@ -2474,11 +2515,11 @@
+ 
+   // We can skip painting the background color if a background image is opaque.
+@@ -2611,11 +2652,11 @@ ImgDrawResult nsCSSRendering::PaintStyleImageLayerWithSC(
    // background colors.
    bool drawBackgroundImage = true;
    bool drawBackgroundColor = !paintMask;
@@ -286,18 +292,18 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +                             drawBackgroundImage, drawBackgroundColor,
 +                             &bgColor);
    }
-
+ 
    // Masks shouldn't be suppressed for print.
-@@ -2524,7 +2565,7 @@
-
+@@ -2661,7 +2702,7 @@ ImgDrawResult nsCSSRendering::PaintStyleImageLayerWithSC(
+ 
    // If we might be using a background color, go ahead and set it now.
    if (drawBackgroundColor && !isCanvasFrame) {
 -    aRenderingCtx.SetColor(sRGBColor::FromABGR(bgColor));
 +    aRenderingCtx.SetDeviceColor(bgColor);
    }
-
+ 
    // If there is no background image, draw a color.  (If there is
-@@ -4193,7 +4234,8 @@
+@@ -4365,7 +4406,8 @@ void nsCSSRendering::PaintDecorationLineInternal(
      nsIFrame* aFrame, DrawTarget& aDrawTarget,
      const PaintDecorationLineParams& aParams, Rect aRect) {
    const Float lineThickness = aParams.lineSize.height;
@@ -307,7 +313,7 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
    ColorPattern colorPat(color);
    StrokeOptions strokeOptions(aParams.lineSize.height);
    DrawOptions drawOptions;
-@@ -4805,7 +4847,7 @@
+@@ -4977,7 +5019,7 @@ nsMargin nsContextBoxBlur::GetBlurRadiusMargin(nscoord aBlurRadius,
  void nsContextBoxBlur::BlurRectangle(
      gfxContext* aDestinationCtx, const nsRect& aRect,
      int32_t aAppUnitsPerDevPixel, RectCornerRadii* aCornerRadii,
@@ -315,17 +321,17 @@ diff --git a/layout/painting/nsCSSRendering.cpp b/layout/painting/nsCSSRendering
 +    nscoord aBlurRadius, const DeviceColor& aShadowColor,
      const nsRect& aDirtyRect, const gfxRect& aSkipRect) {
    DrawTarget& aDestDrawTarget = *aDestinationCtx->GetDrawTarget();
-
-@@ -4816,7 +4858,7 @@
+ 
+@@ -4988,7 +5030,7 @@ void nsContextBoxBlur::BlurRectangle(
    Rect shadowGfxRect = NSRectToRect(aRect, aAppUnitsPerDevPixel);
-
+ 
    if (aBlurRadius <= 0) {
 -    ColorPattern color(ToDeviceColor(aShadowColor));
 +    ColorPattern color(aShadowColor);
      if (aCornerRadii) {
        RefPtr<Path> roundedRect =
            MakePathForRoundedRect(aDestDrawTarget, shadowGfxRect, *aCornerRadii);
-@@ -4905,7 +4947,7 @@
+@@ -5077,7 +5119,7 @@ void nsContextBoxBlur::GetBlurAndSpreadRadius(
  /* static */
  bool nsContextBoxBlur::InsetBoxBlur(
      gfxContext* aDestinationCtx, Rect aDestinationRect, Rect aShadowClipRect,

@@ -1,5 +1,5 @@
 diff --git a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
-index d7b24b171c784276f1e8fa7f4df1ccde89419cf0..d93a6daf013874d80e955b88b8a86b1f4eb80298 100644
+index 27f6fea..c80a91b 100644
 --- a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
 +++ b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
 @@ -844,6 +844,34 @@ export class Query {
@@ -45,15 +45,15 @@ index d7b24b171c784276f1e8fa7f4df1ccde89419cf0..d93a6daf013874d80e955b88b8a86b1f
        (!this.context.trimmedSearchString ||
          (!this.context.searchMode.engineName && !result.autofill))
      ) {
-@@ -1092,6 +1121,7 @@ function updateSourcesIfEmpty(context) {
-             lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_TITLE,
-             lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_URL,
+@@ -1090,6 +1119,7 @@ function updateSourcesIfEmpty(context) {
+             lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_OPENPAGE,
+             lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_SEARCH,
              lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_ACTION,
 +            lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_WORKSPACE,
            ]).includes(t.type)
          );
  
-@@ -1151,6 +1181,14 @@ function updateSourcesIfEmpty(context) {
+@@ -1143,6 +1173,14 @@ function updateSourcesIfEmpty(context) {
            acceptedSources.push(source);
          }
          break;

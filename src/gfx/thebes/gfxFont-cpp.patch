@@ -1,7 +1,8 @@
 diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
+index c40131d..a81ea49 100644
 --- a/gfx/thebes/gfxFont.cpp
 +++ b/gfx/thebes/gfxFont.cpp
-@@ -1987,8 +1987,11 @@
+@@ -2135,8 +2135,11 @@ class GlyphBufferAzure {
          FlushStroke(aBuffer, *pat);
        }
      } else {
@@ -14,16 +15,16 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
 +                           : ToDeviceColor(mRunParams.textStrokeColor)));
      }
    }
-
-@@ -2400,6 +2403,7 @@
+ 
+@@ -2578,6 +2581,7 @@ void gfxFont::Draw(const gfxTextRun* aTextRun, uint32_t aStart, uint32_t aEnd,
          aOrientation == gfx::ShapedTextFlags::TEXT_ORIENT_VERTICAL_UPRIGHT;
    }
-
+ 
 +  gfxContextMatrixAutoSaveRestore shadowOffsetRestore;
    gfxContextMatrixAutoSaveRestore matrixRestore;
    layout::TextDrawTarget::AutoRestoreWRGlyphFlags glyphFlagsRestore;
-
-@@ -2429,6 +2433,17 @@
+ 
+@@ -2607,6 +2611,17 @@ void gfxFont::Draw(const gfxTextRun* aTextRun, uint32_t aStart, uint32_t aEnd,
                        gfx::ShapedTextFlags::TEXT_ORIENT_VERTICAL_SIDEWAYS_RIGHT
                    ? 1.0f
                    : 0.0f));
@@ -41,63 +42,73 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
    // If we're rendering a sideways run, we need to push a rotation transform to
    // the context.
    if (sidewaysDir != 0.0f) {
-@@ -4430,7 +4445,9 @@
+@@ -4651,7 +4666,9 @@ void gfxFont::CalculateDerivedMetrics() {
        std::max(0.0, mMetrics.maxHeight - mMetrics.emHeight);
-
+ 
    mMetrics.emAscent =
 -      mMetrics.maxAscent * mMetrics.emHeight / mMetrics.maxHeight;
 +      mMetrics.maxHeight > 0.0
 +          ? mMetrics.maxAscent * mMetrics.emHeight / mMetrics.maxHeight
 +          : 0.0;
    mMetrics.emDescent = mMetrics.emHeight - mMetrics.emAscent;
-
+ 
    if (GetFontEntry()->IsFixedPitch()) {
-@@ -4457,23 +4474,31 @@
+@@ -4678,25 +4695,40 @@ void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {
      return;
    }
-
+ 
 -  // If the font entry has ascent/descent/lineGap-override values,
 -  // replace the metrics from the font with the overrides.
+-  // Note that it is possible for internalLeading to end up negative here.
 -  gfxFloat adjustedSize = GetAdjustedSize();
 -  if (mFontEntry->mAscentOverride >= 0.0) {
 -    mMetrics.maxAscent = mFontEntry->mAscentOverride * adjustedSize;
 -    mMetrics.maxHeight = mMetrics.maxAscent + mMetrics.maxDescent;
--    mMetrics.internalLeading =
--        std::max(0.0, mMetrics.maxHeight - mMetrics.emHeight);
+-    mMetrics.internalLeading = mMetrics.maxHeight - mMetrics.emHeight;
+-    mHasMetricsOverride = true;
 -  }
 -  if (mFontEntry->mDescentOverride >= 0.0) {
 -    mMetrics.maxDescent = mFontEntry->mDescentOverride * adjustedSize;
 -    mMetrics.maxHeight = mMetrics.maxAscent + mMetrics.maxDescent;
--    mMetrics.internalLeading =
--        std::max(0.0, mMetrics.maxHeight - mMetrics.emHeight);
++#ifdef XP_MACOSX
++  if (StaticPrefs::gfx_font_rendering_arc_metrics_AtStartup()) {
++    // Core Text metrics and author overrides were resolved together on macOS
++    // (gfxMacFont::InitMetricsFromPlatform).
++    // Note that it is possible for internalLeading to end up negative here.
+     mMetrics.internalLeading = mMetrics.maxHeight - mMetrics.emHeight;
+-    mHasMetricsOverride = true;
 -  }
 -  if (mFontEntry->mLineGapOverride >= 0.0) {
 -    mMetrics.externalLeading = mFontEntry->mLineGapOverride * adjustedSize;
-+#ifdef XP_MACOSX
-+  if (StaticPrefs::gfx_font_rendering_arc_metrics_AtStartup()) {
-+    // Core Text metrics and author overrides were resolved together on macOS.
-+    mMetrics.internalLeading = mMetrics.maxHeight - mMetrics.emHeight;
+-    mHasMetricsOverride = true;
++    if (mFontEntry->mAscentOverride >= 0.0 ||
++        mFontEntry->mDescentOverride >= 0.0 ||
++        mFontEntry->mLineGapOverride >= 0.0) {
++      mHasMetricsOverride = true;
++    }
 +  } else
 +#endif
 +  {
 +    // If the font entry has ascent/descent/lineGap-override values,
 +    // replace the metrics from the font with the overrides.
++    // Note that it is possible for internalLeading to end up negative here.
 +    gfxFloat adjustedSize = GetAdjustedSize();
 +    if (mFontEntry->mAscentOverride >= 0.0) {
 +      mMetrics.maxAscent = mFontEntry->mAscentOverride * adjustedSize;
 +      mMetrics.maxHeight = mMetrics.maxAscent + mMetrics.maxDescent;
-+      mMetrics.internalLeading =
-+          std::max(0.0, mMetrics.maxHeight - mMetrics.emHeight);
++      mMetrics.internalLeading = mMetrics.maxHeight - mMetrics.emHeight;
++      mHasMetricsOverride = true;
 +    }
 +    if (mFontEntry->mDescentOverride >= 0.0) {
 +      mMetrics.maxDescent = mFontEntry->mDescentOverride * adjustedSize;
 +      mMetrics.maxHeight = mMetrics.maxAscent + mMetrics.maxDescent;
-+      mMetrics.internalLeading =
-+          std::max(0.0, mMetrics.maxHeight - mMetrics.emHeight);
++      mMetrics.internalLeading = mMetrics.maxHeight - mMetrics.emHeight;
++      mHasMetricsOverride = true;
 +    }
 +    if (mFontEntry->mLineGapOverride >= 0.0) {
 +      mMetrics.externalLeading = mFontEntry->mLineGapOverride * adjustedSize;
++      mHasMetricsOverride = true;
 +    }
    }
-
+ 
    mMetrics.underlineSize = std::max(1.0, mMetrics.underlineSize);

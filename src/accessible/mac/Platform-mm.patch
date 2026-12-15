@@ -1,5 +1,5 @@
 diff --git a/accessible/mac/Platform.mm b/accessible/mac/Platform.mm
-index a74c3284a549db0f613ca4cdaedc37bb937e1965..a7f447b564cd38835634d73ee01b8ad40dd8b9c2 100644
+index bdd6917..0e37b75 100644
 --- a/accessible/mac/Platform.mm
 +++ b/accessible/mac/Platform.mm
 @@ -22,6 +22,7 @@
@@ -10,10 +10,10 @@ index a74c3284a549db0f613ca4cdaedc37bb937e1965..a7f447b564cd38835634d73ee01b8ad4
  #include "mozilla/glean/AccessibleMetrics.h"
  
  // Available from 10.13 onwards; test availability at runtime before using
-@@ -416,13 +417,36 @@ void GetHumanReadableInstantiatorStr(nsAString& aResult) {
-   // For ATs that don't request `AXEnhancedUserInterface` we need to enable
-   // accessibility when a role is fetched. Not ideal, but this is needed
-   // for such services as Voice Control.
+@@ -428,13 +429,35 @@ static void EnableA11y() {
+ - (NSAccessibilityRole)accessibilityRole {
+   // Clients such as Voice Control need Gecko accessibility on a role query,
+   // without enabling AppKit's Enhanced UI window animations.
 +  //
 +  // Zen: window managers, launchers and automation tools (yabai, Raycast,
 +  // screen readers of window titles, etc.) query the application role
@@ -24,7 +24,7 @@ index a74c3284a549db0f613ca4cdaedc37bb937e1965..a7f447b564cd38835634d73ee01b8ad4
 +  // AXManualAccessibility. Set accessibility.mac.enable_on_any_role_query to
 +  // restore upstream behavior.
    if (!mozilla::a11y::sA11yShouldBeEnabled) {
--    [self accessibilitySetValue:@YES forAttribute:@"AXEnhancedUserInterface"];
+-    mozilla::a11y::EnableA11y();
 +    bool enable = mozilla::Preferences::GetBool(
 +        "accessibility.mac.enable_on_any_role_query", false);
 +    if (!enable) {
@@ -32,8 +32,7 @@ index a74c3284a549db0f613ca4cdaedc37bb937e1965..a7f447b564cd38835634d73ee01b8ad4
 +      enable = !clients.contains(mozilla::a11y::Client::Unknown);
 +    }
 +    if (enable) {
-+      [self accessibilitySetValue:@YES
-+                     forAttribute:@"AXEnhancedUserInterface"];
++      mozilla::a11y::EnableA11y();
 +    }
    }
    return [super accessibilityRole];
@@ -46,5 +45,5 @@ index a74c3284a549db0f613ca4cdaedc37bb937e1965..a7f447b564cd38835634d73ee01b8ad4
 +    return;
 +  }
    if ([attribute isEqualToString:@"AXEnhancedUserInterface"]) {
-     mozilla::a11y::sA11yShouldBeEnabled = ([value intValue] == 1);
-     if (sA11yShouldBeEnabled) {
+     if ([value intValue] == 1) {
+       mozilla::a11y::EnableA11y();

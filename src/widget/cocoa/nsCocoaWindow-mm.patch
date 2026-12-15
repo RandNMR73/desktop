@@ -1,8 +1,8 @@
 diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
-index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf947d76b7 100644
+index 244a680..cad5329 100644
 --- a/widget/cocoa/nsCocoaWindow.mm
 +++ b/widget/cocoa/nsCocoaWindow.mm
-@@ -89,9 +89,11 @@
+@@ -91,9 +91,13 @@
  #include "mozilla/StaticPrefs_mozilla.h"
  #include "mozilla/StaticPrefs_ui.h"
  #include "mozilla/StaticPrefs_widget.h"
@@ -10,11 +10,13 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
  #include "mozilla/WritingModes.h"
  #include "mozilla/dom/Document.h"
  #include "mozilla/layers/CompositorBridgeChild.h"
++#include "mozilla/ZenCommonUtils.h"
 +#include "mozilla/nsZenDragAndDrop.h"
++#include "nsContentUtils.h"
  #include "mozilla/widget/Screen.h"
  
  #ifdef ACCESSIBILITY
-@@ -1419,6 +1421,125 @@ mozilla::VibrancyManager& nsCocoaWindow::EnsureVibrancyManager() {
+@@ -1470,6 +1474,141 @@ mozilla::VibrancyManager& nsCocoaWindow::EnsureVibrancyManager() {
  }
  @end
  
@@ -111,6 +113,22 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
 +  UpdateWindowMaterial();
 +}
 +
++bool nsCocoaWindow::ZenShouldZoom() {
++  if (!mFloatsOverFullscreenApplications || !mWidgetListener) {
++    return true;
++  }
++  RefPtr<PresShell> presShell = mWidgetListener->GetPresShell();
++  RefPtr<Document> doc = presShell ? presShell->GetDocument() : nullptr;
++  if (!doc) {
++    return true;
++  }
++  bool shouldZoom = true;
++  nsContentUtils::DispatchTrustedEvent(doc, doc, u"ZenWindowWillZoom"_ns,
++                                       CanBubble::eYes, Cancelable::eYes,
++                                       &shouldZoom);
++  return shouldZoom;
++}
++
 +void nsCocoaWindow::UpdateWindowMaterial() {
 +  NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
 +
@@ -140,7 +158,7 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
  void nsCocoaWindow::UpdateWindowDraggingRegion(
      const LayoutDeviceIntRegion& aRegion) {
    // mChildView returns YES from mouseDownCanMoveWindow, so we need to put
-@@ -2899,6 +3020,17 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
+@@ -2964,6 +3103,17 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
          theEvent, eventTimeStamp, position, preciseDelta, lineOrPageDelta,
          modifiers);
  
@@ -158,7 +176,7 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
      geckoChildDeathGrip->DispatchAPZWheelInputEvent(panEvent);
    } else if (usePreciseDeltas) {
      // This is on 10.6 or old touchpads that don't have any phase information.
-@@ -3993,7 +4125,9 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
+@@ -4058,7 +4208,9 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
  // NSDraggingDestination
  - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender {
    MOZ_LOG(sCocoaLog, LogLevel::Info, ("ChildView draggingUpdated: entered\n"));
@@ -169,7 +187,7 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
  }
  
  // NSDraggingDestination
-@@ -4009,6 +4143,9 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
+@@ -4074,6 +4226,9 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
  - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
    nsAutoRetainCocoaObject kungFuDeathGrip(self);
    BOOL handled = [self doDragAction:eDrop sender:sender] != NSDragOperationNone;
@@ -179,7 +197,7 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
    NS_IF_RELEASE(mDragService);
    return handled;
  }
-@@ -5063,6 +5200,10 @@ void nsCocoaWindow::DestroyNativeWindow() {
+@@ -5130,6 +5285,10 @@ void nsCocoaWindow::DestroyNativeWindow() {
  nsCocoaWindow::~nsCocoaWindow() {
    NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
  
@@ -190,7 +208,7 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
    RemoveAllChildren();
    if (mWindow && mWindowMadeHere) {
      CancelAllTransitions();
-@@ -5755,7 +5896,9 @@ void nsCocoaWindow::Show(bool aState) {
+@@ -5822,7 +5981,9 @@ void nsCocoaWindow::Show(bool aState) {
      } else {
        NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
        EnsureFrameIsOnScreen();
@@ -201,7 +219,38 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
            [mWindow respondsToSelector:@selector(setAnimationBehavior:)]) {
          NSWindowAnimationBehavior behavior;
          if (mIsAnimationSuppressed) {
-@@ -7481,6 +7624,11 @@ void nsCocoaWindow::SetColorScheme(const Maybe<ColorScheme>& aScheme) {
+@@ -5832,6 +5993,10 @@ void nsCocoaWindow::Show(bool aState) {
+             case nsIWidget::eDocumentWindowAnimation:
+               behavior = NSWindowAnimationBehaviorDocumentWindow;
+               break;
++            case nsIWidget::eAlertWindowAnimation:
++              behavior = NSWindowAnimationBehaviorNone;
++              zen::ScheduleWindowScaleIn(this);
++              break;
+             default:
+               MOZ_FALLTHROUGH_ASSERT("unexpected mAnimationType value");
+             case nsIWidget::eGenericWindowAnimation:
+@@ -6179,6 +6344,19 @@ static CGSRemoveWindowsFromSpacesFunc GetCGSRemoveWindowsFromSpacesFunc() {
+   return func;
+ }
+ 
++bool zen::ZenCommonUtils::IsActiveSpaceFullScreenInternal() {
++  using CGSSpaceGetTypeFunc = int (*)(CGSConnection, CGSSpaceID);
++  static const int kCGSSpaceTypeFullScreen = 4;
++  static auto GetSpaceType =
++      (CGSSpaceGetTypeFunc)dlsym(RTLD_DEFAULT, "CGSSpaceGetType");
++  CGSGetActiveSpaceFunc GetActiveSpace = GetCGSGetActiveSpaceFunc();
++  if (!GetSpaceType || !GetActiveSpace) {
++    return false;
++  }
++  CGSConnection cid = _CGSDefaultConnection();
++  return GetSpaceType(cid, GetActiveSpace(cid)) == kCGSSpaceTypeFullScreen;
++}
++
+ void nsCocoaWindow::GetWorkspaceID(nsAString& workspaceID) {
+   workspaceID.Truncate();
+   int32_t sid = GetWorkspaceID();
+@@ -7571,6 +7749,11 @@ void nsCocoaWindow::SetColorScheme(const Maybe<ColorScheme>& aScheme) {
    if (mWindow.appearance != appearance) {
      mWindow.appearance = appearance;
    }
@@ -213,7 +262,17 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
    NS_OBJC_END_TRY_IGNORE_BLOCK;
  }
  
-@@ -8326,6 +8474,17 @@ static NSMutableSet* gSwizzledFrameViewClasses = nil;
+@@ -8291,6 +8474,9 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+ }
+ 
+ - (BOOL)windowShouldZoom:(NSWindow*)window toFrame:(NSRect)proposedFrame {
++  if (mGeckoWindow && !mGeckoWindow->ZenShouldZoom()) {
++    return NO;
++  }
+   if (!mHasEverBeenZoomed && window.isZoomed) {
+     return NO;  // See bug 429954.
+   }
+@@ -8431,6 +8617,17 @@ static NSMutableSet* gSwizzledFrameViewClasses = nil;
    return [super _validateStyleMask:(aStyleMask & ~keep)] | keep;
  }
  
@@ -228,10 +287,10 @@ index 8128fcf7ee18483daf0f78cf003bec9a9f55ffbb..b948ca76eaab69004ab48adc1ccd03cf
 +  return [super canBecomeMainWindow];
 +}
 +
- // The frame of a window is implemented using undocumented NSView subclasses.
- // We offset the window buttons by overriding the method _closeButtonOrigin on
- // these frame view classes. The class which is
-@@ -9307,6 +9466,9 @@ static const NSUInteger kWindowShadowOptionsTooltip = 4;
+ // The Picture-in-Picture player is non-activating so that it can float over
+ // another application's fullscreen Space (bug 1688932). A click into it should
+ // still activate the application like a click into any other window, so that
+@@ -9429,6 +9626,9 @@ static const NSUInteger kWindowShadowOptionsTooltip = 4;
      [mPopover setShouldHideAnchor:hiddenAnchor];
  #pragma clang diagnostic pop
  

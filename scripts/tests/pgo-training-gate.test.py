@@ -63,6 +63,16 @@ class TrainingGateTests(unittest.TestCase):
             profiles = work / "testing/profiles"
             profiles.mkdir(parents=True)
             (profiles / "profiles.json").write_text('{"profileserver": []}')
+            src = Path(cls_source := str(self.source))
+            import re as _re
+            text = src.read_text()
+            for rel in _re.findall(r'^\s+"((?:layout|testing|third_party|dom|image)/[^"]+)",$', text, _re.M):
+                (work / rel).parent.mkdir(parents=True, exist_ok=True); (work / rel).write_bytes(b"x")
+            wk = work / "third_party/webkit/PerformanceTests"
+            for rel, anchor in [("Speedometer/resources/main.js", "didFinishLastIteration: function () {"),
+                                ("webaudio/webaudio-bench.js", "window.postMessage(_data, '*');"),
+                                ("Speedometer3/resources/main.mjs", "didFinishLastIteration(metrics) {")]:
+                (wk / rel).parent.mkdir(parents=True, exist_ok=True); (wk / rel).write_text(anchor)
 
             class CLI:
                 def __init__(self, args):
@@ -140,6 +150,11 @@ class TrainingGateTests(unittest.TestCase):
             for name in ("mozcrash", "mozbuild", "mozbuild.base", "mozfile", "mozhttpd",
                          "mozprofile", "mozprofile.permissions", "mozrunner"):
                 modules[name] = types.ModuleType(name)
+            modules["pgo_metrics"] = types.ModuleType("pgo_metrics")
+            modules["pgo_metrics"].record_marker = lambda *a, **k: None
+            modules["pgo_metrics"].report_perfherder = lambda *a, **k: None
+            modules["pgo_metrics"].suite = lambda *a, **k: None
+            modules["pgo_metrics"].stage = lambda *a, **k: contextlib.nullcontext()
             modules["mozbuild.base"].BinaryNotFoundException = RuntimeError
             modules["mozbuild.base"].MozbuildObject = types.SimpleNamespace(
                 from_environment=lambda: types.SimpleNamespace(topsrcdir=directory))

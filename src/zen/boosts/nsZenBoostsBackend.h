@@ -82,6 +82,11 @@ class nsZenBoostsBackend final : public nsIZenBoostsBackend,
   // Wide-color painting keeps the original color until the output conversion.
   // Only an active boost needs the existing sRGB filter semantics.
   static bool HasStyleColorFilter(const nsIFrame* aFrame);
+
+  static auto ResolveColorForBrowsingContext(
+      nscolor aColor, const mozilla::dom::BrowsingContext* aBrowsingContext)
+      -> nscolor;
+
   /**
    * @brief Sets, replaces or removes the boost stylesheet of a domain in this
    * content process, and updates the documents of that domain it is showing.

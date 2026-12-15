@@ -539,4 +539,22 @@ bool nsZenBoostsBackend::HasStyleColorFilter(const nsIFrame* aFrame) {
   return aColor;
 }
 
+auto nsZenBoostsBackend::ResolveColorForBrowsingContext(
+    nscolor aColor, const mozilla::dom::BrowsingContext* aBrowsingContext)
+    -> nscolor {
+  if (NS_GET_A(aColor) == 0 || !aBrowsingContext) {
+    return aColor;
+  }
+  const mozilla::dom::BrowsingContext* top = aBrowsingContext->Top();
+  if (const ZenBoostData accentNS = top->ZenBoostsData()) {
+    const AccentCacheEntry& cached =
+        GetCachedAccent(accentNS, top->ZenBoostsComplementaryRotation());
+    aColor = zenFilterColorChannel(aColor, cached.accent, cached.complementary);
+  }
+  if (top->IsZenBoostsInverted()) {
+    aColor = zenInvertColorChannel(aColor);
+  }
+  return aColor;
+}
+
 }  // namespace zen

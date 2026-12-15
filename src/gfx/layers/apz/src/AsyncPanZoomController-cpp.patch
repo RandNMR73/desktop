@@ -1,7 +1,8 @@
 diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/AsyncPanZoomController.cpp
+index 1f48743..f308b4e 100644
 --- a/gfx/layers/apz/src/AsyncPanZoomController.cpp
 +++ b/gfx/layers/apz/src/AsyncPanZoomController.cpp
-@@ -847,6 +847,212 @@
+@@ -854,6 +854,212 @@ void AsyncPanZoomController::InitializeGlobalState() {
    PlatformSpecificState::InitializeGlobalState();
  }
  
@@ -214,7 +215,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
  AsyncPanZoomController::AsyncPanZoomController(
      LayersId aLayersId, APZCTreeManager* aTreeManager,
      const RefPtr<InputQueue>& aInputQueue,
-@@ -2814,6 +3020,7 @@
+@@ -2819,6 +3025,7 @@ nsEventStatus AsyncPanZoomController::OnPanMayBegin(
    MOZ_ASSERT(GetCurrentPanGestureBlock());
    GetCurrentPanGestureBlock()->GetOverscrollHandoffChain()->CancelAnimations(
        ExcludeOverscroll | ExcludeAutoscroll);
@@ -222,7 +223,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
  
    return nsEventStatus_eConsumeNoDefault;
  }
-@@ -2825,6 +3032,7 @@
+@@ -2830,6 +3037,7 @@ nsEventStatus AsyncPanZoomController::OnPanCancelled(
  
    mX.CancelGesture();
    mY.CancelGesture();
@@ -230,15 +231,15 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
  
    MOZ_ASSERT(GetCurrentPanGestureBlock());
    GetCurrentPanGestureBlock()
-@@ -2845,6 +3053,7 @@
+@@ -2850,6 +3058,7 @@ nsEventStatus AsyncPanZoomController::OnPanBegin(
    MOZ_ASSERT(GetCurrentPanGestureBlock());
    GetCurrentPanGestureBlock()->GetOverscrollHandoffChain()->CancelAnimations(
        ExcludeOverscroll);
 +  ArcPanChain(aEvent, ArcPanPhase::Begin);
  
    StartTouch(aEvent.mLocalPanStartPoint, aEvent.mTimeStamp);
- 
-@@ -3018,6 +3227,8 @@
+   mPanGestureEventBuffer.clear();
+@@ -3024,6 +3233,8 @@ nsEventStatus AsyncPanZoomController::OnPan(
      return OnPanBegin(aEvent);
    }
  
@@ -247,7 +248,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
    auto [logicalPanDisplacement, physicalPanDisplacement] =
        GetDisplacementsForPanGesture(aEvent);
  
-@@ -3076,6 +3287,7 @@
+@@ -3087,6 +3298,7 @@ nsEventStatus AsyncPanZoomController::OnPan(
  
    const ParentLayerPoint velocity = GetVelocityVector();
    bool consumed = CallDispatchScroll(startPoint, endPoint, handoffState);
@@ -255,7 +256,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
  
    const ParentLayerPoint visualDisplacement = ToParentLayerCoordinates(
        handoffState.mTotalMovement, aEvent.mPanStartPoint);
-@@ -3143,6 +3355,7 @@
+@@ -3155,6 +3367,7 @@ nsEventStatus AsyncPanZoomController::OnPanEnd(const PanGestureInput& aEvent) {
    // Do not unlock the axis lock at the end of a pan gesture. The axis lock
    // should extend into the momentum scroll.
    EndTouch(aEvent.mTimeStamp, Axis::ClearAxisLock::No);
@@ -263,7 +264,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
  
    // Use HandleEndOfPan for fling on platforms that don't
    // emit momentum events (Gtk).
-@@ -3219,6 +3432,8 @@
+@@ -3231,6 +3444,8 @@ nsEventStatus AsyncPanZoomController::OnPanMomentumStart(
      return nsEventStatus_eConsumeNoDefault;
    }
  
@@ -272,7 +273,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
    if (IsDelayedTransformEndSet()) {
      // Do not send another TransformBegin notification if we have not
      // delivered a corresponding TransformEnd. Also ensure that any
-@@ -3248,6 +3463,11 @@
+@@ -3260,6 +3475,11 @@ nsEventStatus AsyncPanZoomController::OnPanMomentumEnd(
    // Call into OnPan in order to process any delta included in this event.
    OnPan(aEvent, FingersOnTouchpad::No);
  
@@ -284,7 +285,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
    // We need to reset the velocity to zero. We don't really have a "touch"
    // here because the touch has already ended long before the momentum
    // animation started, but I guess it doesn't really matter for now.
-@@ -4018,6 +4238,13 @@
+@@ -4029,6 +4249,13 @@ bool AsyncPanZoomController::AttemptScroll(
  
  void AsyncPanZoomController::OverscrollForPanning(
      ParentLayerPoint& aOverscroll, const ScreenPoint& aPanDistance) {
@@ -298,7 +299,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
    // Only allow entering overscroll along an axis if the pan distance along
    // that axis is greater than the pan distance along the other axis by a
    // configurable factor. If we are already overscrolled, don't check this.
-@@ -4046,11 +4273,11 @@
+@@ -4057,11 +4284,11 @@ ScrollDirections AsyncPanZoomController::GetOverscrollableDirections() const {
      return result;
    }
  
@@ -312,7 +313,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
      result += ScrollDirection::eVertical;
    }
  
-@@ -4063,8 +4290,10 @@
+@@ -4074,8 +4301,10 @@ void AsyncPanZoomController::OverscrollBy(ParentLayerPoint& aOverscroll) {
    }
  
    RecursiveMutexAutoLock lock(mRecursiveMutex);
@@ -325,7 +326,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
    ScrollDirections overscrollableDirections = GetOverscrollableDirections();
    if (IsZero(aOverscroll.x)) {
      overscrollableDirections -= ScrollDirection::eHorizontal;
-@@ -4323,7 +4552,11 @@
+@@ -4333,7 +4562,11 @@ void AsyncPanZoomController::SmoothScrollTo(
  
  void AsyncPanZoomController::StartOverscrollAnimation(
      const ParentLayerPoint& aVelocity, SideBits aOverscrollSideBits) {
@@ -337,7 +338,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
  
    SetState(OVERSCROLL_ANIMATION);
  
-@@ -4504,6 +4737,9 @@
+@@ -4514,6 +4747,9 @@ void AsyncPanZoomController::CancelAnimation(CancelAnimationFlags aFlags) {
      ClearOverscroll();
      repaint = true;
    }
@@ -347,7 +348,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
    // Similar to relieving overscroll, we also need to snap to any snap points
    // if appropriate.
    if (aFlags & CancelAnimationFlags::ScrollSnap) {
-@@ -4523,6 +4759,7 @@
+@@ -4533,6 +4769,7 @@ void AsyncPanZoomController::ClearPhysicalOverscroll() {
    RecursiveMutexAutoLock lock(mRecursiveMutex);
    mX.ClearOverscroll();
    mY.ClearOverscroll();
@@ -355,7 +356,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
  }
  
  void AsyncPanZoomController::SetCompositorController(
-@@ -4930,10 +5167,29 @@
+@@ -4940,10 +5177,29 @@ void AsyncPanZoomController::RequestContentRepaint(
      mLastNotifiedZoom = request.GetZoom();
    }
  
@@ -387,7 +388,7 @@ diff --git a/gfx/layers/apz/src/AsyncPanZoomController.cpp b/gfx/layers/apz/src/
        request.GetVisualScrollOffset().WithinEpsilonOf(
            mLastPaintRequestMetrics.GetVisualScrollOffset(), EPSILON) &&
        request.GetPresShellResolution() ==
-@@ -5877,8 +6133,18 @@
+@@ -5890,8 +6146,18 @@ void AsyncPanZoomController::NotifyMainThreadTransaction(
        // content repaint request with `eVisualUpdate` otherwise any visual
        // scroll offset changes triggered on the main-thread will never reflect
        // to APZ.

@@ -1,11 +1,20 @@
 diff --git a/gfx/thebes/gfxMacFont.cpp b/gfx/thebes/gfxMacFont.cpp
+index 89fd207..781edd6 100644
 --- a/gfx/thebes/gfxMacFont.cpp
 +++ b/gfx/thebes/gfxMacFont.cpp
-@@ -420,6 +420,42 @@
-     InitMetricsByGlyphMeasurement(cmap, cgConvFactor);
-   }
-
-+  if (StaticPrefs::gfx_font_rendering_arc_metrics_AtStartup()) {
+@@ -250,8 +250,52 @@ bool gfxMacFont::GetGlyphBounds(uint16_t aGID, gfxRect* aBounds, bool aTight) {
+ }
+ 
+ bool gfxMacFont::InitMetricsFromPlatform() {
+-  if (InitMetricsFromSfntTables()) {
++  // Zen: with Arc-compatible metrics, replace the ascent, descent and line gap
++  // with Core Text's, as Blink does on macOS, whichever source provided the
++  // other metrics. This runs again with the final size if font-size-adjust
++  // rescales the font.
++  auto finish = [this]() {
++    if (!StaticPrefs::gfx_font_rendering_arc_metrics_AtStartup()) {
++      return true;
++    }
 +    // Blink limits font-metric precision before consulting Core Text.
 +    const float metricSize = floorf(float(mAdjustedSize) * 100.0f) / 100.0f;
 +    AutoCFTypeRef<CTFontRef> metricFont;
@@ -39,8 +48,20 @@ diff --git a/gfx/thebes/gfxMacFont.cpp b/gfx/thebes/gfxMacFont.cpp
 +            float(mMetrics.maxAscent + mMetrics.maxDescent) * 0.15f + 0.5f);
 +      }
 +    }
-+  }
+     return true;
++  };
 +
-   CalculateDerivedMetrics();
-
-   SanitizeMetrics(mFontEntry->mIsBadUnderlineFont);
++  if (InitMetricsFromSfntTables()) {
++    return finish();
+   }
+ 
+   // For downloaded webfonts, we expect the sfnt-based code to always work;
+@@ -327,7 +371,7 @@ bool gfxMacFont::InitMetricsFromPlatform() {
+     mSpaceGlyph = glyphID;
+   }
+ 
+-  return true;
++  return finish();
+ }
+ 
+ void gfxMacFont::FinishInitFontMetrics() {

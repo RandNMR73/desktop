@@ -21,7 +21,7 @@ XPCOMUtils.defineLazyPreferenceGetter(
 const LINK_ACTIONS = [
   {
     message: "ZenContentHandler:OpenGlance",
-    modifiersPref: "zen.glance.activation-method",
+    modifiersPref: "zen.glance.activation-modifiers",
   },
   // Astral: upstream's modifier-click "open in split view" action is left out,
   // so modified link clicks keep doing only what they did before (Peek).
