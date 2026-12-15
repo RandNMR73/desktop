@@ -160,6 +160,41 @@ def replay(engine, repo, patches, extra_paths):
     return work, failures, sorted(paths), blobs
 
 
+def ffprefs_names(repo):
+    """Names of every pref under prefs/**/*.yaml, as tools/ffprefs load_preferences() reads them."""
+    names = set()
+    for root, _, files in os.walk(os.path.join(repo, "prefs")):
+        for f in files:
+            if f.endswith((".yaml", ".yml")):
+                data = open(os.path.join(root, f), "rb").read().decode()
+                names |= set(re.findall(r"(?m)^\s*-\s*name:\s*[\'\"]?([^\'\"\s#]+)", data))
+    return names
+
+
+def ffprefs_firefox_js(data, names):
+    """tools/ffprefs prepare_zen_prefs() on firefox.js: unlock_overridden_upstream_prefs()
+    (a `pref("NAME", ..., locked);` line for a pref Zen defines loses `, locked`), the
+    normalisation that comes with it (Rust `lines()` + "\\n" joins), then `#include zen.js`
+    appended when missing. Written only when it changed, as ffprefs does."""
+    text = data.decode()
+    lines = text.split("\n")
+    if text.endswith("\n"):
+        lines.pop()
+    out = []
+    for line in lines:
+        if line.endswith("\r"):
+            line = line[:-1]
+        trimmed = line.lstrip()
+        if trimmed.endswith(", locked);") and any(trimmed.startswith(f'pref("{n}", ') for n in names):
+            line = line.replace(", locked);", ");", 1)
+        out.append(line)
+    content = "\n".join(out) + "\n"
+    if "#include zen.js" not in content:
+        content += "\n#include zen.js\n"
+    new = content.encode()
+    return data if new == text.encode() else new
+
+
 def surfer_fixups(work, repo):
     """The edits `npm run import` / `surfer build` make outside patches."""
     def edit(rel, fn):
@@ -167,9 +202,10 @@ def surfer_fixups(work, repo):
         if os.path.exists(p):
             data = fn(open(p, "rb").read())
             open(p, "wb").write(data)
-    # tools/ffprefs prepare_zen_prefs()
-    edit("browser/app/profile/firefox.js",
-         lambda b: b if b"#include zen.js" in b else b + b"\n#include zen.js\n")
+    # tools/ffprefs prepare_zen_prefs(): unlock the upstream prefs Zen overrides, then
+    # include zen.js at the bottom.
+    names = ffprefs_names(repo)
+    edit("browser/app/profile/firefox.js", lambda b: ffprefs_firefox_js(b, names))
     # surfer branding-patch: the update URL
     edit("build/application.ini.in", lambda b: re.sub(
         rb"URL=.*update.xml",

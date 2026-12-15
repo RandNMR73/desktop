@@ -87,6 +87,32 @@ class EngineTree(unittest.TestCase):
         self.assertEqual(report["missing_symlinks"], [])
         self.assertEqual(code, 0)
 
+    def test_ffprefs_unlocks_overridden_upstream_prefs(self):
+        # Firefox 162 locks prefs Zen overrides; tools/ffprefs drops their `, locked`
+        # (unlock_overridden_upstream_prefs) and appends the zen.js include. A tree
+        # imported that way must match the replay, not read as unexported work.
+        os.makedirs(os.path.join(self.repo, "prefs"))
+        open(os.path.join(self.repo, "prefs", "p.yaml"), "w").write(
+            "- name: browser.nova.enabled\n  value: false\n")
+        sh(self.repo, "git", "add", ".")
+        sh(self.repo, "git", "commit", "-qm", "prefs")
+        rel = "browser/app/profile/firefox.js"
+        os.makedirs(os.path.join(self.engine, os.path.dirname(rel)))
+        pristine = ('pref("browser.nova.enabled", true, locked);\n'
+                    'pref("browser.other", true, locked);\n')
+        self.write_engine(rel, pristine)
+        sh(self.engine, "git", "add", rel)
+        sh(self.engine, "git", "commit", "-qm", "Firefox 1.1")
+        self.write_engine(rel, 'pref("browser.nova.enabled", true);\n'
+                               'pref("browser.other", true, locked);\n\n#include zen.js\n')
+        code, res, _ = self.check()
+        self.assertEqual(code, 0, res)
+        # A lock ffprefs would not remove is still reported.
+        self.write_engine(rel, 'pref("browser.nova.enabled", true);\n'
+                               'pref("browser.other", true);\n\n#include zen.js\n')
+        code, res, _ = self.check()
+        self.assertNotEqual(code, 0)
+
     def test_matching_tree_passes(self):
         code, r, _ = self.check()
         self.assertEqual(code, 0, r)
