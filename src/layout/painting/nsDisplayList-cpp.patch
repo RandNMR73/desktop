@@ -432,7 +432,7 @@ index f1878db..0420575 100644
  WebRenderCommandsResult nsDisplayTransform::CreateWebRenderCommands(
      wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
      const StackingContextHelper& aSc, RenderRootStateManager* aManager,
-@@ -7021,6 +7149,43 @@ WebRenderCommandsResult nsDisplayTransform::CreateWebRenderCommands(
+@@ -7021,6 +7149,44 @@ WebRenderCommandsResult nsDisplayTransform::CreateWebRenderCommands(
                            : wr::PrimitiveFlags{0};
    params.mDeferredTransformItem = deferredTransformItem;
    params.mAnimated = animated;
@@ -440,7 +440,7 @@ index f1878db..0420575 100644
 +  // schedules a paint when this activity expires, which clears the flag.
 +  // Only for animations that scale: a translation-only slide (the Library,
 +  // the hover sidebar) already keeps its slice through
-+  // is_2d_scale_translation above, and a second, competing group slice made
++  // is_2d_scale_translation below, and a second, competing group slice made
 +  // those slides re-rasterize when they started and ended.
 +  const bool scales =
 +      !IsTranslation2D(newTransformMatrix) ||
@@ -464,15 +464,24 @@ index f1878db..0420575 100644
 +  // every sampled value, so it is set only when that is provably true.
 +  // Zen: with opacity-group slices, 2D scale animations too (Peek's card),
 +  // so the moving element can keep a slice of its own (TRANSFORM_ANIMATING).
++  // Since Firefox 162 the flag lives on the reference frame's params
++  // (wr::ReferenceFrameParams), which are filled in below.
 +  const bool allowScale = StaticPrefs::gfx_webrender_opacity_group_scale_lock();
-+  if (animationsId && transformForSC && !mHasAssociatedPerspective &&
++  const bool zenIs2dScaleTranslation =
++      animationsId && transformForSC && !mHasAssociatedPerspective &&
 +      !mFrame->Extend3DContext() &&
 +      !mFrame->Combines3DTransformWithAncestors() &&
 +      (allowScale ? IsScaleTranslation2D(newTransformMatrix)
 +                  : IsTranslation2D(newTransformMatrix)) &&
-+      HasOnlyTranslationTransformAnimations(mFrame, allowScale)) {
-+    params.is_2d_scale_translation = true;
-+  }
++      HasOnlyTranslationTransformAnimations(mFrame, allowScale);
    params.SetPreserve3D(mFrame->Extend3DContext() && !mIsTransformSeparator);
    params.clip =
        wr::WrStackingContextClip::ClipChain(aBuilder.CurrentClipChainId());
+@@ -7081,6 +7247,7 @@ WebRenderCommandsResult nsDisplayTransform::CreateWebRenderCommands(
+           transformForSC ? *transformForSC : gfx::Matrix4x4());
+       rfParams.animation_id = animationsId;
+       rfParams.paired_with_perspective = mHasAssociatedPerspective;
++      rfParams.is_2d_scale_translation = zenIs2dScaleTranslation;
+     } else {
+       rfParams.is_2d_scale_translation = true;
+     }
