@@ -160,6 +160,42 @@ def replay(engine, repo, patches, extra_paths):
     return work, failures, sorted(paths), blobs
 
 
+def ffprefs_pref_names(repo):
+    """Every pref name in prefs/**/*.yaml, as tools/ffprefs load_preferences() reads them
+    (conditions are not evaluated there, so neither are they here)."""
+    names = set()
+    for root, _dirs, files in os.walk(os.path.join(repo, "prefs")):
+        for f in files:
+            if f.endswith((".yaml", ".yml")):
+                for line in open(os.path.join(root, f), "rb").read().splitlines():
+                    m = re.match(rb"^-\s+name:\s*['\"]?([^'\"\s#]+)", line)
+                    if m:
+                        names.add(m.group(1))
+    return names
+
+
+def ffprefs_firefox_js(b, names):
+    """tools/ffprefs prepare_zen_prefs() on firefox.js: unlock every upstream pref the
+    fork's prefs override (unlock_overridden_upstream_prefs), then append the
+    `#include zen.js` line. Like the Rust, the unlock pass rebuilds the file from
+    str::lines(), and the file is only rewritten when something changed."""
+    lines = b.split(b"\n")
+    if lines and lines[-1] == b"":
+        lines.pop()
+    out = []
+    for line in lines:
+        if line.endswith(b"\r"):
+            line = line[:-1]
+        t = line.lstrip()
+        if t.endswith(b", locked);") and any(t.startswith(b'pref("' + n + b'", ') for n in names):
+            line = line.replace(b", locked);", b");", 1)
+        out.append(line)
+    content = b"\n".join(out) + b"\n"
+    if b"#include zen.js" not in content:
+        content += b"\n#include zen.js\n"
+    return content if content != b else b
+
+
 def surfer_fixups(work, repo):
     """The edits `npm run import` / `surfer build` make outside patches."""
     def edit(rel, fn):
@@ -169,7 +205,7 @@ def surfer_fixups(work, repo):
             open(p, "wb").write(data)
     # tools/ffprefs prepare_zen_prefs()
     edit("browser/app/profile/firefox.js",
-         lambda b: b if b"#include zen.js" in b else b + b"\n#include zen.js\n")
+         lambda b: ffprefs_firefox_js(b, ffprefs_pref_names(repo)))
     # surfer branding-patch: the update URL
     edit("build/application.ini.in", lambda b: re.sub(
         rb"URL=.*update.xml",

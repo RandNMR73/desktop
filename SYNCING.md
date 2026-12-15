@@ -88,7 +88,8 @@ commit (its git `HEAD`):
   `scripts/update_external_patches.py`, and surfer applies whatever patch
   files are there.
 - **Edits surfer makes outside patches:**
-  - the `#include zen.js` line in `firefox.js`;
+  - `tools/ffprefs` on `firefox.js`: it unlocks every upstream `locked` pref whose
+    name the fork's `prefs/**/*.yaml` define, and adds the `#include zen.js` line;
   - the update URL in `application.ini.in`;
   - the display version.
 - **Comparison.** The result is compared byte for byte with the tree:
