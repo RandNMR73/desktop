@@ -51,7 +51,7 @@ index 1f48743..f308b4e 100644
 +    if (IsPhysicallyOverscrolled()) {
 +      return false;
 +    }
-+    mArcElastic = MakeUnique<ArcElasticScrollState>();
++    mArcElastic = std::make_unique<ArcElasticScrollState>();
 +    mArcElastic->model.Begin(aEvent.IsMomentum());
 +  }
 +  mArcElastic->units = {xUnit.x, yUnit.y};
