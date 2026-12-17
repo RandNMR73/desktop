@@ -35,6 +35,8 @@ function fixture(activationMethod = shippedActivation, options = {}) {
         [options.href ?? "https://example.test/preview", options.noLink ? null : node, principal] };
     } },
     AppConstants: { platform: "macosx" },
+    HTMLInputElement: { isInstance: e => !!e && String(e.kind).startsWith("input") },
+    HTMLTextAreaElement: { isInstance: e => !!e && e.kind === "textarea" },
     Services: {
       prefs: { getStringPref: (pref, fallback) =>
         pref === PEEK_PREF ? activationMethod : fallback },
@@ -109,4 +111,43 @@ test("minor mouse jitter and lock-state keys do not block Shift-click", () => {
   f.messages.length = 0;
   assert.equal(f.click({ shiftKey: true, clientX: 14, getModifierState: () => true }).defaultPrevented, true);
   assert.equal(f.messages.length, 1);
+});
+
+function escapeFixture(focused, { designMode = "off" } = {}) {
+  const f = fixture();
+  f.actor.document = { activeElement: focused, designMode };
+  f.actor.contentWindow = { document: f.actor.document, setTimeout() {} };
+  const event = { key: "Escape", defaultPrevented: false, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  return { f, event };
+}
+
+function element(kind, props = {}) {
+  return { kind, isContentEditable: false, shadowRoot: null, readOnly: false, disabled: false,
+    mozIsTextField: () => kind === "input-text", closest: () => null, ...props };
+}
+
+for (const [name, focused, opts, confirm] of [
+  ["the page body", element("body"), {}, false],
+  ["the Shift-clicked link", element("a"), {}, false],
+  ["a button", element("button"), {}, false],
+  ["a checkbox", element("input-checkbox"), {}, false],
+  ["a read-only text field", element("input-text", { readOnly: true }), {}, false],
+  ["a text field", element("input-text"), {}, true],
+  ["a textarea", element("textarea"), {}, true],
+  ["a contenteditable editor", element("div", { isContentEditable: true }), {}, true],
+  ["a designMode document", element("body"), { designMode: "on" }, true],
+]) {
+  test(`Escape with focus on ${name} ${confirm ? "asks to confirm" : "closes Peek at once"}`, () => {
+    const { f, event } = escapeFixture(focused, opts);
+    f.actor.on_keydown(event);
+    const sent = f.messages.find(m => m.name === "ZenContentHandler:CloseGlance");
+    assert.ok(sent);
+    assert.equal(sent.data.hasFocused, confirm);
+  });
+}
+
+test("Escape the page already handled does not touch Peek", () => {
+  const { f, event } = escapeFixture(element("a"));
+  f.actor.on_keydown({ ...event, defaultPrevented: true });
+  assert.equal(f.messages.some(m => m.name === "ZenContentHandler:CloseGlance"), false);
 });

@@ -273,10 +273,14 @@ export class ZenContentHandlerChild extends JSWindowActorChild {
     if (event.defaultPrevented || event.key !== "Escape") {
       return;
     }
+    // Arc closes Peek on the first Escape. Upstream asked for a second press
+    // whenever anything but <body> had focus, which includes the link that
+    // was just Shift-clicked, so Escape almost never closed Peek at once.
+    // Keep the confirmation only while typing, where a stray Escape would
+    // throw away what was typed.
+    const element = this.#focusedElement();
     this.sendAsyncMessage("ZenContentHandler:CloseGlance", {
-      hasFocused:
-        this.contentWindow.document.activeElement !==
-        this.contentWindow.document.body,
+      hasFocused: this.#isTextField(element) || this.#isRichText(element),
     });
   }
 }
