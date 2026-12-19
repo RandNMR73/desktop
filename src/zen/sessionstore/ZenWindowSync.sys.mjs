@@ -657,6 +657,7 @@ class nsZenWindowSync {
       }
     } else {
       aTargetItem.pinned = aOriginalItem.pinned;
+      aTargetItem.essential = aOriginalItem.essential;
     }
 
     this.#moveItemToMatchOriginal(aOriginalItem, aTargetItem, aWindow, {

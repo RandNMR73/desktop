@@ -12,6 +12,7 @@ window.gZenVerticalTabsManager = {
   // A deferred opening frame must not replace a closing animation: Motion
   // leaves the replaced close promise pending, preventing folder removal.
   _closingItems: new WeakSet(),
+  _hasSetSingleToolbar: false,
 
   init() {
     this._multiWindowFeature = new nsZenMultiWindowFeature();
@@ -108,6 +109,7 @@ window.gZenVerticalTabsManager = {
       !gZenUIManager._hasLoadedDOM ||
       !aItem.isConnected ||
       this._closingItems.has(aItem) ||
+      aItem.closing ||
       // We do want to do some animations during testing with profiling enabled
       // so we can capture and improve them.
       (gZenUIManager.testingEnabled && !gZenUIManager.profilingEnabled) ||
@@ -131,11 +133,12 @@ window.gZenVerticalTabsManager = {
 
     try {
       const itemSize = aItem.getBoundingClientRect().height;
-      const transform = `-${itemSize}px`;
-      const marginBottom = isLastItem() ? ["0px", "0px"] : [transform, "0px"];
+      const marginBottom = isLastItem() ? null : [`-${itemSize}px`, "0px"];
       // Hold the collapsed start state now so the item doesn't take its space
-      // for a frame, then start once its destination is settled.
-      aItem.style.marginBottom = marginBottom[0];
+      // for a frame.
+      if (marginBottom) {
+        aItem.style.marginBottom = marginBottom[0];
+      }
       aItem.style.opacity = "0";
       window.requestAnimationFrame(() => {
         if (!this._canAnimateItemOpen(aItem)) {
@@ -154,7 +157,8 @@ window.gZenVerticalTabsManager = {
 
   /**
    * @param {Element} aItem
-   * @param {string[]} marginBottom Keyframes collapsing the item's space.
+   * @param {string[]} [marginBottom] Keyframes collapsing the item's space,
+   *   for an item with something below it to make room for.
    */
   _startItemOpenAnimation(aItem, marginBottom) {
     try {
@@ -164,7 +168,7 @@ window.gZenVerticalTabsManager = {
           {
             opacity: [0, 1],
             transform: ["scale(0.95)", "scale(1)"],
-            marginBottom,
+            ...(marginBottom && { marginBottom }),
           },
           {
             duration: 0.12,
@@ -202,7 +206,7 @@ window.gZenVerticalTabsManager = {
     const height = window.windowUtils.getBoundsWithoutFlushing(aItem).height;
     const visibleItems = gBrowser.tabContainer.ariaFocusableItems;
     const isLastItem = visibleItems[visibleItems.length - 1] === aItem;
-    return gZenUIManager.motion.animate(
+    const animation = gZenUIManager.motion.animate(
       aItem,
       {
         opacity: [1, 0],
@@ -218,6 +222,13 @@ window.gZenVerticalTabsManager = {
         easing: "easeOut",
       }
     );
+    const animationNeverSettled = new Promise(resolve =>
+      setTimeout(() => {
+        resolve();
+        animation.stop();
+      }, 500)
+    );
+    return Promise.race([animation, animationNeverSettled]);
   },
 
   get actualWindowButtons() {
@@ -334,7 +345,6 @@ window.gZenVerticalTabsManager = {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         delete this._urlbarHeightRecalcScheduled;
-        gURLBar.removeAttribute("--urlbar-height");
         let height;
         if (!this._hasSetSingleToolbar) {
           height = AppConstants.platform == "macosx" ? 34 : 32;

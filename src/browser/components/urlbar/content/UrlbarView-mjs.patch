@@ -1,7 +1,16 @@
 diff --git a/browser/components/urlbar/content/UrlbarView.mjs b/browser/components/urlbar/content/UrlbarView.mjs
-index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329e378421c 100644
+index 82852e1a20700ae1d737f0481f28883d3d01c173..a82d6d85db05f2068d6936430aceef2bbe2457e1 100644
 --- a/browser/components/urlbar/content/UrlbarView.mjs
 +++ b/browser/components/urlbar/content/UrlbarView.mjs
+@@ -180,7 +180,7 @@ export class UrlbarView {
+ 
+   get allowEmptySelection() {
+     let { heuristicResult } = this.#queryContext || {};
+-    return !heuristicResult || !this.#shouldShowHeuristic(heuristicResult);
++    return !!heuristicResult && !this.#shouldShowHeuristic(heuristicResult);
+   }
+ 
+   get selectedRowIndex() {
 @@ -227,6 +227,17 @@ export class UrlbarView {
      this.#selectElement(element);
    }
@@ -50,7 +59,15 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
  
      // Search mode is active. Without results the view has nothing to show but
      // the one-offs, so open it only when they will show.
-@@ -2465,6 +2475,13 @@ export class UrlbarView {
+@@ -1101,6 +1111,7 @@ export class UrlbarView {
+         // still associated with the first result.
+         this.input.setResultForCurrentValue(firstResult);
+       }
++      this.#ensureSelection();
+     }
+ 
+     // Announce tab-to-search results to screen readers as the user types.
+@@ -2460,6 +2471,13 @@ export class UrlbarView {
     */
    // eslint-disable-next-line complexity
    #updateRow(item, result) {
@@ -64,7 +81,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      let oldResult = item.result;
      item.result = result;
      item.removeAttribute("stale");
-@@ -2612,10 +2629,46 @@ export class UrlbarView {
+@@ -2612,10 +2630,46 @@ export class UrlbarView {
        );
      }
  
@@ -111,7 +128,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
  
      let title = item._elements.get("title");
      this.#setResultTitle(result, title);
-@@ -2631,7 +2684,9 @@ export class UrlbarView {
+@@ -2631,7 +2685,9 @@ export class UrlbarView {
  
      this.#updateOverflowTooltip(
        title,
@@ -122,7 +139,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      );
  
      let tagsContainer = item._elements.get("tagsContainer");
-@@ -2810,8 +2865,12 @@ export class UrlbarView {
+@@ -2810,8 +2866,12 @@ export class UrlbarView {
        this.#updateRowForRichSuggestion(item, result);
      }
  
@@ -135,7 +152,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      if (setURL) {
        let { value: displayedUrl, highlights } =
          result.getDisplayableValueAndHighlights("url", {
-@@ -2827,7 +2886,29 @@ export class UrlbarView {
+@@ -2827,7 +2887,29 @@ export class UrlbarView {
          displayedUrl = "\u200e" + displayedUrl;
          highlights = this.#offsetHighlights(highlights, 1);
        }
@@ -166,7 +183,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      } else {
        url.textContent = "";
        this.#updateOverflowTooltip(url, "");
-@@ -2863,6 +2944,44 @@ export class UrlbarView {
+@@ -2863,6 +2945,44 @@ export class UrlbarView {
      } else {
        title.removeAttribute("dir");
      }
@@ -211,7 +228,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
    }
  
    #setRowSelectable(item, isRowSelectable) {
-@@ -2879,13 +2998,52 @@ export class UrlbarView {
+@@ -2879,13 +2999,52 @@ export class UrlbarView {
      }
    }
  
@@ -265,7 +282,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      }
  
      if (iconUrlOverride) {
-@@ -3070,6 +3228,21 @@ export class UrlbarView {
+@@ -3070,6 +3229,21 @@ export class UrlbarView {
        item._elements.get("favicon")
      );
      favicon.src = this.#iconForResult(result);
@@ -287,7 +304,39 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      if (result.richSuggestionIconSize) {
        let iconSize = String(result.richSuggestionIconSize);
        item.setAttribute("icon-size", iconSize);
-@@ -3407,6 +3580,21 @@ export class UrlbarView {
+@@ -3356,6 +3530,23 @@ export class UrlbarView {
+     return row && !row.hasAttribute("hidden");
+   }
+ 
++  #ensureSelection() {
++    if (this.#selectedElement || this.oneOffSearchButtons?.selectedButton) {
++      return;
++    }
++    let firstResult = this.#queryContext?.results[0];
++    if (firstResult?.heuristic && !this.#shouldShowHeuristic(firstResult)) {
++      return;
++    }
++    let firstElement = this.getFirstSelectableElement();
++    if (firstElement) {
++      this.#selectElement(firstElement, {
++        updateInput: false,
++        setAccessibleFocus: this.controller.userSelectionBehavior == "arrow",
++      });
++    }
++  }
++
+   #removeStaleRows() {
+     let row = this.#rows.lastElementChild;
+     while (row) {
+@@ -3368,6 +3559,7 @@ export class UrlbarView {
+       row = next;
+     }
+     this.#updateIndices();
++    this.#ensureSelection();
+ 
+     // Reset actionmode if we left the actions search mode.
+     // We do this after updating the result rows to ensure the attribute stays
+@@ -3406,6 +3598,21 @@ export class UrlbarView {
      }
    }
  
@@ -309,7 +358,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
    #selectElement(
      element,
      { updateInput = true, setAccessibleFocus = true } = {}
-@@ -3429,6 +3617,10 @@ export class UrlbarView {
+@@ -3428,6 +3635,10 @@ export class UrlbarView {
        if (row?.hasAttribute("row-selectable")) {
          row?.toggleAttribute("selected", true);
        }
@@ -320,7 +369,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
        if (element != row) {
          row?.toggleAttribute("descendant-selected", true);
        }
-@@ -3447,8 +3639,19 @@ export class UrlbarView {
+@@ -3446,8 +3657,27 @@ export class UrlbarView {
  
      this.#setAccessibleFocus(setAccessibleFocus && element);
      this.#rawSelectedElement = element;
@@ -338,11 +387,19 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
 +    if (keepTypedTabQuery) {
 +      this.input.setValue(this.#queryContext.searchString, { valueIsTyped: false });
 +    }
-+    if (updateInput && !keepEmptyQuery && !keepTypedTabQuery) {
++    // A blank field with an empty query never receives the selected result's
++    // value (upstream 1.27b). A preview that shows the page address with an
++    // empty query still updates the field, as before.
++    if (
++      updateInput &&
++      !keepEmptyQuery &&
++      !keepTypedTabQuery &&
++      (this.#queryContext?.searchString || this.input.value)
++    ) {
        let urlOverride = null;
        if (element?.classList?.contains("urlbarView-button")) {
          // Clear the input when a button is selected.
-@@ -3457,6 +3660,11 @@ export class UrlbarView {
+@@ -3456,6 +3686,11 @@ export class UrlbarView {
        this.input.setValueFromResult({ result, urlOverride, element });
      } else {
        this.input.setResultForCurrentValue(result);
@@ -354,7 +411,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      }
  
      if (result) {
-@@ -3709,6 +3917,46 @@ export class UrlbarView {
+@@ -3708,6 +3943,46 @@ export class UrlbarView {
     *   The DOM node for the result's tile.
     */
    #setResultTitle(result, titleNode) {
@@ -401,7 +458,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      if (result.payload.titleL10n) {
        this.#l10nCache.setElementL10n(titleNode, result.payload.titleL10n);
        return;
-@@ -3807,15 +4055,22 @@ export class UrlbarView {
+@@ -3806,15 +4081,22 @@ export class UrlbarView {
  
      let splitview = this.input.browserWindow.gBrowser.selectedTab.splitview;
      let shouldMoveTabToSplitView =
@@ -430,7 +487,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
  
      if (!UrlbarPrefs.get("browser.nova.enabled")) {
        this.#updateOtherActionChicletsProton(result, actionNode);
-@@ -3860,7 +4115,7 @@ export class UrlbarView {
+@@ -3859,7 +4141,7 @@ export class UrlbarView {
  
      if (
        result.type == UrlbarShared.RESULT_TYPE.TAB_SWITCH &&
@@ -439,7 +496,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      ) {
        if (!tabGroupAction) {
          tabGroupAction = actionNode.cloneNode(true);
-@@ -4021,7 +4276,7 @@ export class UrlbarView {
+@@ -4020,7 +4302,7 @@ export class UrlbarView {
      let group;
      if (
        result.type == UrlbarShared.RESULT_TYPE.TAB_SWITCH &&
@@ -448,7 +505,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      ) {
        group = this.input.browserWindow.gBrowser.getTabGroupById(
          result.payload.tabGroup
-@@ -4104,7 +4359,7 @@ export class UrlbarView {
+@@ -4103,7 +4385,7 @@ export class UrlbarView {
    }
  
    #enableOrDisableRowWrap() {
@@ -457,7 +514,7 @@ index e1dd88342ed104792adf44c8a6ab03cf881178e1..69e4d9be234595c29bdcc35455f7d329
      this.#rows.toggleAttribute("wrap", wrap);
      this.oneOffSearchButtons?.container.toggleAttribute("wrap", wrap);
    }
-@@ -4722,6 +4977,13 @@ export class UrlbarView {
+@@ -4746,6 +5028,13 @@ export class UrlbarView {
    }
  
    on_blur() {

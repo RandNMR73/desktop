@@ -400,6 +400,12 @@ class ZenLibraryDownloadStack {
       }
     };
     this.#refreshTimer = this.#window.setTimeout(refresh, 60000);
+    // gh-15913: re-check completed downloads so moved/deleted files show as such.
+    for (const { download } of this.#entries) {
+      if (download?.succeeded && typeof download.refresh === "function") {
+        download.refresh().catch(console.error);
+      }
+    }
   }
 
   get #shown() {

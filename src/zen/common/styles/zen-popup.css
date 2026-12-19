@@ -398,27 +398,25 @@ menuseparator {
       }
     }
 
-    & button {
+    & toolbarbutton {
       width: min-content;
-      padding: 0 var(--zen-space-8) !important;
-      min-width: unset !important;
+      padding: 0 var(--zen-space-8);
       min-height: var(--zen-size-28);
-      margin: 0 !important;
+      justify-content: center;
+      -moz-context-properties: fill, fill-opacity;
+      fill: currentColor;
 
       :root[zen-right-side="true"] & {
         order: -1;
       }
 
-      & .button-box {
-        position: relative;
-        z-index: 1;
-      }
-
-      & .button-text {
+      & .toolbarbutton-text {
         display: none;
       }
 
-      & .button-icon {
+      & .toolbarbutton-icon {
+        position: relative;
+        z-index: 1;
         width: var(--zen-size-14);
         opacity: var(--zen-opacity-60);
       }
@@ -448,7 +446,7 @@ menuseparator {
       margin: 0;
     }
 
-    & button {
+    & toolbarbutton {
       box-sizing: border-box;
       width: 31px;
       min-width: 31px !important;
@@ -472,7 +470,7 @@ menuseparator {
         ) !important;
       }
 
-      & .button-icon {
+      & .toolbarbutton-icon {
         width: 16px;
         height: 16px;
         opacity: 1;

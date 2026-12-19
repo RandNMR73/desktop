@@ -1,5 +1,5 @@
 diff --git a/browser/components/urlbar/content/UrlbarInputBase.mjs b/browser/components/urlbar/content/UrlbarInputBase.mjs
-index bbb4d88..67f9239 100644
+index bbb4d8828eee996a73cdc1e97d60666a609035c4..42040538e4787c5ac8a430985c49b3c39f3a8d48 100644
 --- a/browser/components/urlbar/content/UrlbarInputBase.mjs
 +++ b/browser/components/urlbar/content/UrlbarInputBase.mjs
 @@ -106,6 +106,7 @@ const lazy = XPCOMUtils?.declareLazy({
@@ -219,7 +219,16 @@ index bbb4d88..67f9239 100644
      if (
        !result &&
        this._resultForCurrentValue?.type == UrlbarShared.RESULT_TYPE.URL &&
-@@ -1883,6 +1984,12 @@ ${
+@@ -1512,6 +1613,8 @@ ${
+     let safeToPickResult =
+       result &&
+       (result.heuristic ||
++        result.payload.zenAction ||
++        !this.value ||
+         !this.valueIsTyped ||
+         result.type == UrlbarShared.RESULT_TYPE.TIP ||
+         this.value == this.#getValueFromResult(result));
+@@ -1883,6 +1986,12 @@ ${
      }
  
      let resultUrl = element?.dataset.url;
@@ -232,7 +241,7 @@ index bbb4d88..67f9239 100644
      let originalUntrimmedValue = this.untrimmedValue;
      let isCanonized = this.setValueFromResult({
        result,
-@@ -1935,8 +2042,9 @@ ${
+@@ -1935,8 +2044,9 @@ ${
        openParams.forceForeground = false;
      } else {
        where = this.controller.whereToOpen(event);
@@ -244,7 +253,7 @@ index bbb4d88..67f9239 100644
          where = "tab";
        }
  
-@@ -1950,7 +2058,11 @@ ${
+@@ -1950,7 +2060,11 @@ ${
      openParams.avoidBrowserFocus = keepViewOpen;
  
      if (!this.#providesSearchMode(result) && !keepViewOpen) {
@@ -257,7 +266,7 @@ index bbb4d88..67f9239 100644
      }
  
      if (isCanonized) {
-@@ -2053,6 +2165,10 @@ ${
+@@ -2053,6 +2167,10 @@ ${
            searchString,
            userContextId: result.payload.userContext?.id,
            tabGroup: result.payload.tabGroup,
@@ -268,7 +277,7 @@ index bbb4d88..67f9239 100644
            heuristic: result.heuristic,
          });
  
-@@ -2412,7 +2528,7 @@ ${
+@@ -2412,7 +2530,7 @@ ${
      }
  
      if (result.autofill) {
@@ -277,7 +286,7 @@ index bbb4d88..67f9239 100644
      }
  
      if (this.#providesSearchMode(result)) {
-@@ -2444,9 +2560,62 @@ ${
+@@ -2444,9 +2562,62 @@ ${
  
      if (!result.autofill) {
        let value = this.#getValueFromResult(result, { urlOverride, element });
@@ -341,7 +350,7 @@ index bbb4d88..67f9239 100644
      }
  
      this.setResultForCurrentValue(result);
-@@ -2678,6 +2847,9 @@ ${
+@@ -2678,6 +2849,9 @@ ${
     * @param {boolean} [options.startQuery]
     *   If true, start query to show urlbar result by fireing input event. If
     *   false, not fire the event.
@@ -351,7 +360,7 @@ index bbb4d88..67f9239 100644
     */
    search(value, options = {}) {
      let { searchEngine, searchModeEntry, startQuery = true } = options;
-@@ -2753,11 +2925,12 @@ ${
+@@ -2753,11 +2927,12 @@ ${
        // same as the previous search, but we want to allow consecutive searches
        // with the same string. So clear _lastSearchString first.
        this._lastSearchString = "";
@@ -365,7 +374,7 @@ index bbb4d88..67f9239 100644
        });
        this.inputField.dispatchEvent(event);
      }
-@@ -2838,6 +3011,9 @@ ${
+@@ -2838,6 +3013,9 @@ ${
            this.browserWindow?.gBrowser?.selectedBrowser
          );
        }
@@ -375,7 +384,17 @@ index bbb4d88..67f9239 100644
        this.parentController.openSERP(
          searchEngine.id,
          trimmedValue,
-@@ -3204,20 +3380,182 @@ ${
+@@ -2983,6 +3161,9 @@ ${
+       let sourceName = UrlbarShared.getResultSourceName(source);
+       if (sourceName) {
+         newSearchMode = { source, entry, isPreview };
++        if (searchMode.zenSiteSearch) {
++          newSearchMode.zenSiteSearch = searchMode.zenSiteSearch;
++        }
+       } else {
+         console.error(`Unrecognized source: ${source}`);
+       }
+@@ -3204,20 +3385,182 @@ ${
      return state;
    }
  
@@ -562,7 +581,7 @@ index bbb4d88..67f9239 100644
    }
  
    /**
-@@ -3226,7 +3564,9 @@ ${
+@@ -3226,7 +3569,9 @@ ${
     * sheet the background paints is bigger than the input.
     */
    updatePopover() {
@@ -573,7 +592,7 @@ index bbb4d88..67f9239 100644
      if (popoverOpen) {
        this.#openPopover();
      } else {
-@@ -3261,7 +3601,7 @@ ${
+@@ -3261,7 +3606,7 @@ ${
      forceUnifiedSearchButtonAvailable = false
    ) {
      let prevState = this.getAttribute("pageproxystate");
@@ -582,7 +601,7 @@ index bbb4d88..67f9239 100644
      this.setAttribute("pageproxystate", state);
      this._inputContainer.setAttribute("pageproxystate", state);
      this._identityBox?.setAttribute("pageproxystate", state);
-@@ -3327,7 +3667,8 @@ ${
+@@ -3327,7 +3672,8 @@ ${
      }
  
      let searchMode = this._searchModeForResult(result, entry);
@@ -592,7 +611,7 @@ index bbb4d88..67f9239 100644
        return false;
      }
  
-@@ -3496,6 +3837,94 @@ ${
+@@ -3496,6 +3842,94 @@ ${
      this.view.close();
    }
  
@@ -687,7 +706,7 @@ index bbb4d88..67f9239 100644
    /**
     * Sets the input field value.
     *
-@@ -3519,6 +3948,7 @@ ${
+@@ -3519,6 +3953,7 @@ ${
    ) {
      // Don't expose internal about:reader URLs to the user.
      val = UrlbarContentUtils.getReaderOriginalDisplaySpec(val) ?? val;
@@ -695,7 +714,7 @@ index bbb4d88..67f9239 100644
      this._untrimmedValue = untrimmedValue ?? val;
      this._protocolIsTrimmed = false;
      this._wwwIsTrimmed = false;
-@@ -3703,6 +4133,13 @@ ${
+@@ -3703,6 +4138,13 @@ ${
     *   Whether autofill should be allowed in the new search.
     */
    _maybeAutofillPlaceholder(value) {
@@ -709,7 +728,7 @@ index bbb4d88..67f9239 100644
      // We allow autofill in local but not remote search modes.
      let allowAutofill =
        this.selectionEnd == value.length &&
-@@ -3833,6 +4270,52 @@ ${
+@@ -3833,6 +4275,52 @@ ${
      );
    }
  
@@ -762,7 +781,7 @@ index bbb4d88..67f9239 100644
    _updateUrlTooltip() {
      if (this.focused || !this._overflowing) {
        this.inputField.removeAttribute("title");
-@@ -3849,6 +4332,13 @@ ${
+@@ -3849,6 +4337,13 @@ ${
        return selectedVal;
      }
  
@@ -776,7 +795,7 @@ index bbb4d88..67f9239 100644
      // If the selection doesn't start at the beginning or doesn't span the
      // full domain or the URL bar is modified or there is no text at all,
      // nothing else to do here.
-@@ -3940,6 +4430,7 @@ ${
+@@ -3940,6 +4435,7 @@ ${
    }
  
    _toggleActionOverride(event) {
@@ -784,7 +803,7 @@ index bbb4d88..67f9239 100644
      if (
        event.keyCode == KeyEvent.DOM_VK_SHIFT ||
        event.keyCode == KeyEvent.DOM_VK_ALT ||
-@@ -4029,9 +4520,10 @@ ${
+@@ -4029,9 +4525,10 @@ ${
      if (!this.#isAddressbar) {
        return val;
      }
@@ -798,7 +817,7 @@ index bbb4d88..67f9239 100644
      // Only trim value if the directionality doesn't change to RTL and we're not
      // showing a strikeout https protocol.
      return UrlbarContentUtils.isTextDirectionRTL(trimmedValue, window) ||
-@@ -4111,9 +4603,31 @@ ${
+@@ -4111,9 +4608,31 @@ ${
      adaptiveHistoryInput,
      untrimmedValue,
    }) {
@@ -832,7 +851,7 @@ index bbb4d88..67f9239 100644
      // Keep the origin in view rather than the tail of the value. A long
      // autofilled path would otherwise scroll the host out of the view.
      // TODO (Bug 1566151): scrollLeftMin is the start-of-text edge in both
-@@ -4230,6 +4744,11 @@ ${
+@@ -4230,6 +4749,11 @@ ${
      browserId = null,
      searchData = null,
    }) {
@@ -844,7 +863,7 @@ index bbb4d88..67f9239 100644
      let keyDownEnterDeferred;
      if (
        this._keyDownEnterDeferred &&
-@@ -4546,6 +5065,7 @@ ${
+@@ -4546,6 +5070,7 @@ ${
            this.setResultForCurrentValue(null);
            this.handleCommand();
            this.parentController.clearLastQueryContextCache();
@@ -852,7 +871,7 @@ index bbb4d88..67f9239 100644
  
            this._suppressStartQuery = false;
          });
-@@ -4557,7 +5077,6 @@ ${
+@@ -4557,7 +5082,6 @@ ${
          // Close the results pane, because paste and go doesn't want a result
          // selection. This has to happen before the menu opens: hiding the
          // popover once it's open keeps it from showing (bug 2037468).
@@ -860,7 +879,7 @@ index bbb4d88..67f9239 100644
  
          let controller =
            document.commandDispatcher.getControllerForCommand("cmd_paste");
-@@ -4845,7 +5364,11 @@ ${
+@@ -4845,7 +5369,11 @@ ${
      if (!engineName && !source && !this.hasAttribute("searchmode")) {
        return;
      }
@@ -873,7 +892,16 @@ index bbb4d88..67f9239 100644
      if (this._searchModeIndicatorTitle) {
        this._searchModeIndicatorTitle.textContent = "";
        this._searchModeIndicatorTitle.removeAttribute("data-l10n-id");
-@@ -5155,6 +5678,7 @@ ${
+@@ -4870,7 +5398,7 @@ ${
+             : "urlbar-placeholder-search-mode-other-engine",
+           { name: engineName }
+         );
+-      } else if (source) {
++      } else if (source && !searchMode.zenSiteSearch) {
+         const messageIDs = {
+           actions: "urlbar-placeholder-search-mode-other-actions",
+           bookmarks: "urlbar-placeholder-search-mode-other-bookmarks",
+@@ -5155,6 +5683,7 @@ ${
  
      document.l10n.setAttributes(
        this.inputField,
@@ -881,7 +909,7 @@ index bbb4d88..67f9239 100644
        l10nId,
        l10nId == "urlbar-placeholder-with-name"
          ? { name: engineName }
-@@ -5205,6 +5729,12 @@ ${
+@@ -5205,6 +5734,12 @@ ${
      }
  
      logger().debug("Blur Event");
@@ -894,7 +922,7 @@ index bbb4d88..67f9239 100644
      // We cannot count every blur events after a missed engagement as abandoment
      // because the user may have clicked on some view element that executes
      // a command causing a focus change. For example opening preferences from
-@@ -5259,6 +5789,7 @@ ${
+@@ -5259,6 +5794,7 @@ ${
      if (!UrlbarPrefs.get("ui.popup.disable_autohide")) {
        this.view.close();
      }
@@ -902,7 +930,7 @@ index bbb4d88..67f9239 100644
  
      // We may have hidden popup notifications, show them again if necessary.
      if (
-@@ -5284,6 +5815,11 @@ ${
+@@ -5284,6 +5820,11 @@ ${
    }
  
    _on_click(event) {
@@ -914,7 +942,7 @@ index bbb4d88..67f9239 100644
      switch (event.target) {
        case this.inputField:
        case this._inputContainer:
-@@ -5344,6 +5880,7 @@ ${
+@@ -5344,6 +5885,7 @@ ${
      if (!this._hideFocus) {
        this.toggleAttribute("focused", true);
      }
@@ -922,7 +950,7 @@ index bbb4d88..67f9239 100644
  
      // If the value was trimmed, check whether we should untrim it.
      // This is necessary when a protocol was typed, but the whole url has
-@@ -5378,10 +5915,11 @@ ${
+@@ -5378,10 +5920,11 @@ ${
        }
        if (untrim) {
          this.setValue(this._untrimmedValue);
@@ -935,7 +963,7 @@ index bbb4d88..67f9239 100644
        this.view.autoOpen({ event });
      } else {
        if (this._untrimOnFocusAfterKeydown) {
-@@ -5425,9 +5963,20 @@ ${
+@@ -5425,9 +5968,20 @@ ${
    }
  
    _on_mousedown(event) {
@@ -958,7 +986,7 @@ index bbb4d88..67f9239 100644
          if (
            event.target != this.inputField &&
            event.target != this._inputContainer &&
-@@ -5438,6 +5987,10 @@ ${
+@@ -5438,6 +5992,10 @@ ${
  
          this.focusedViaMousedown = !this.focused;
          this.#preventClickSelectsAll = this.focused;
@@ -969,7 +997,7 @@ index bbb4d88..67f9239 100644
  
          // Keep the focus status, since the attribute may be changed
          // upon calling this.focus().
-@@ -5473,7 +6026,7 @@ ${
+@@ -5473,7 +6031,7 @@ ${
          }
          // Don't close the view when clicking on a tab; we may want to keep the
          // view open on tab switch, and the TabSelect event arrived earlier.
@@ -978,7 +1006,7 @@ index bbb4d88..67f9239 100644
            break;
          }
  
-@@ -5532,7 +6085,7 @@ ${
+@@ -5532,7 +6090,7 @@ ${
  
      let value = this.value;
      this.valueIsTyped = true;
@@ -987,7 +1015,7 @@ index bbb4d88..67f9239 100644
      this._protocolIsTrimmed = false;
      this._wwwIsTrimmed = false;
      this._resultForCurrentValue = null;
-@@ -5623,7 +6176,7 @@ ${
+@@ -5623,7 +6181,7 @@ ${
          compositionState !== UrlbarShared.COMPOSITION.COMPOSING) &&
        !event.inputType?.startsWith("delete") &&
        !event.inputType?.startsWith("history") &&
@@ -996,7 +1024,7 @@ index bbb4d88..67f9239 100644
        this._maybeAutofillPlaceholder(value);
  
      this.startQuery({
-@@ -5775,7 +6328,7 @@ ${
+@@ -5775,7 +6333,7 @@ ${
      // When we are in actions search mode we can show more results so
      // increase the limit.
      let maxResults =
@@ -1005,7 +1033,7 @@ index bbb4d88..67f9239 100644
          ? UrlbarPrefs.get("maxRichResults")
          : UNLIMITED_MAX_RESULTS;
      let options = {
-@@ -5820,7 +6373,17 @@ ${
+@@ -5820,7 +6378,17 @@ ${
        }
      }
  

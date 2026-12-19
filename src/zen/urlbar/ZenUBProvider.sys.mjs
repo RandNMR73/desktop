@@ -12,6 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenUrlbarProviderRecentTabs:
     "resource:///modules/ZenUBSidebarProvider.sys.mjs",
   ZenUrlbarProviderSiteSearchHistory: "resource:///modules/ZenUBSiteSearchHistoryProvider.sys.mjs",
+  ZenUrlbarProviderSpaces: "resource:///modules/ZenUBSpacesProvider.sys.mjs",
   ZenUrlbarProviderSidebar: "resource:///modules/ZenUBSidebarProvider.sys.mjs",
 });
 

@@ -219,7 +219,7 @@ export class nsZenToastManager {
    */
   #createToastElement(messageId, options) {
     const createButton = () => {
-      const button = document.createXULElement("button");
+      const button = document.createXULElement("toolbarbutton");
       button.id = options.button.id;
       button.classList.add("zen-raised-button", "zen-squircle-before");
       button.addEventListener("command", options.button.command);

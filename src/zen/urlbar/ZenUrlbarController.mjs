@@ -283,6 +283,9 @@ export class nsZenUrlbarController {
       attributeFilter: ["breakout-extend"],
     });
     new ResizeObserver(sync).observe(gURLBar);
+    window.addEventListener("resize", () => {
+      window.promiseDocumentFlushed(() => {}).then(sync);
+    });
   }
 
   get #newtabButtons() {
@@ -459,6 +462,14 @@ export class nsZenUrlbarController {
     }
 
     this.#prevUrlbarLabel = gURLBar._untrimmedValue || "";
+
+    // A new tab starts from a clean urlbar: drop any one-off search mode
+    // (e.g. the Tabs "%" filter) left over from searching in the previous
+    // tab, otherwise Enter in the new tab bar stays scoped to that mode.
+    // Fixes gh-17257.
+    if (gURLBar.searchMode) {
+      gURLBar.searchMode = null;
+    }
 
     gURLBar._zenHandleUrlbarClose = (onSwitch, onElementPicked) =>
       this.handleUrlbarClose(closeSeq, onSwitch, onElementPicked);
@@ -1473,16 +1484,31 @@ export class nsZenUrlbarController {
         isPreview: true,
       };
     }
-    gURLBar.removeAttribute("animate-searchmode");
-    if (this.#animatingSearchModeTimeout) {
-      clearTimeout(this.#animatingSearchModeTimeout);
-      this.#animatingSearchModeTimeout = null;
-    }
+    this.#resetSearchModeAnimation();
     gURLBar.searchMode = searchMode;
     gURLBar.startQuery({
       allowAutofill: false,
       event,
     });
+  }
+
+  #resetSearchModeAnimation() {
+    gURLBar.removeAttribute("animate-searchmode");
+    if (this.#animatingSearchModeTimeout) {
+      clearTimeout(this.#animatingSearchModeTimeout);
+      this.#animatingSearchModeTimeout = null;
+    }
+  }
+
+  /**
+   * Upstream's keyword-based site search (ZenSiteSearch) hooks Tab through
+   * here. The fork's Arc site search owns Tab/Space scope entry in its own
+   * capturing key handlers, so never take the key on upstream's behalf.
+   *
+   * @returns {boolean} Always false.
+   */
+  maybeEnterSiteSearch() {
+    return false;
   }
 
   // Section: URL display and link handling

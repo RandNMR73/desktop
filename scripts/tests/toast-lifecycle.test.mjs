@@ -181,10 +181,10 @@ test("copying a non-shareable URL removes the preceding URL's action", async () 
   await f.manager.show("copy", {
     button: { id: "share", command: () => (shared = "second") },
   });
-  toast.querySelector("button").fire("command");
+  toast.querySelector("toolbarbutton").fire("command");
   assert.equal(shared, "second");
   await f.manager.show("copy");
-  assert.equal(toast.querySelector("button"), undefined);
+  assert.equal(toast.querySelector("toolbarbutton"), undefined);
   assert.equal(toast.hasAttribute("button"), false);
   assert.equal(f.container.children.length, 1);
 });
@@ -249,7 +249,7 @@ test("hover during entry prevents timeout; descendant transitions keep the toast
   f.animations[0].finish();
   await p;
   assert.equal(f.timers.size, 0);
-  toast.fire("mouseout", toast.querySelector("button"));
+  toast.fire("mouseout", toast.querySelector("toolbarbutton"));
   assert.equal(f.timers.size, 0);
   await f.manager.show("copy", { timeout: 900 });
   assert.equal(f.timers.size, 0);

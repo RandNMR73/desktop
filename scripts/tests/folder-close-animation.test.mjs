@@ -21,6 +21,8 @@ function fixture() {
     document: { hidden: false },
     XPCOMUtils: { defineLazyPreferenceGetter() {} },
     requestAnimationFrame: callback => frames.push(callback),
+    // The close animation races a 500 ms never-settled guard (upstream); keep it inert here.
+    setTimeout: () => 0,
     windowUtils: { getBoundsWithoutFlushing: () => ({ height: 32 }) },
     gZenUIManager: {
       _hasLoadedDOM: true,
