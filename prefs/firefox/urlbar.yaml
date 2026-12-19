@@ -67,3 +67,7 @@
 # split each update into a heuristic paint plus a second rebuild.
 - name: browser.urlbar.delay
   value: 0
+
+# Keeps the @history, @tabs and other keyword shortcuts with scotchBonnet off.
+- name: browser.urlbar.searchRestrictKeywords.featureGate
+  value: true

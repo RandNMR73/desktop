@@ -243,6 +243,15 @@ export class ZenLibraryDownloadsSection extends ZenLibrarySearchSection {
     this.#creationDates?.invalidate();
     this.#datesDirty = true;
     super.onShown();
+    this.#refreshVisibleDownloads();
+  }
+
+  onLibraryOpening() {
+    // Reopening on the same section keeps it mounted and skips onShown.
+    this.#refreshVisibleDownloads();
+  }
+
+  #refreshVisibleDownloads() {
     this.#refreshed = new WeakSet();
     this.#startDateTimer();
     this.requestUpdate();

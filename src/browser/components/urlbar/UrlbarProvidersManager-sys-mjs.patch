@@ -1,5 +1,5 @@
 diff --git a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
-index 27f6fea..c80a91b 100644
+index 27f6fea9f9fffc317c4878e4b225190bf0122a00..1bf9d6235e33c3187f6d5ba4744dc08206339c69 100644
 --- a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
 +++ b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
 @@ -844,6 +844,34 @@ export class Query {
@@ -37,15 +37,16 @@ index 27f6fea..c80a91b 100644
        if (!this._sleepTimer) {
          // Tracks the delay timer. We will fire (in this specific case, cancel
          // would do the same, since the callback is empty) the timer when the
-@@ -935,6 +963,7 @@ export class Query {
+@@ -935,6 +963,8 @@ export class Query {
      if (
        result.heuristic &&
        this.context.searchMode &&
 +      !(this.context.searchMode.source === lazy.UrlbarShared.RESULT_SOURCE.ZEN_ACTIONS && result.payload?.zenAction) &&
++      result.source !== lazy.UrlbarShared.RESULT_SOURCE.ZEN_SITE_SEARCH &&
        (!this.context.trimmedSearchString ||
          (!this.context.searchMode.engineName && !result.autofill))
      ) {
-@@ -1090,6 +1119,7 @@ function updateSourcesIfEmpty(context) {
+@@ -1090,6 +1120,7 @@ function updateSourcesIfEmpty(context) {
              lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_OPENPAGE,
              lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_SEARCH,
              lazy.UrlbarShared.TOKEN_TYPE.RESTRICT_ACTION,
@@ -53,7 +54,7 @@ index 27f6fea..c80a91b 100644
            ]).includes(t.type)
          );
  
-@@ -1143,6 +1173,14 @@ function updateSourcesIfEmpty(context) {
+@@ -1143,6 +1174,14 @@ function updateSourcesIfEmpty(context) {
            acceptedSources.push(source);
          }
          break;

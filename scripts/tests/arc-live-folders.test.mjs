@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../../src/zen/live-folders/providers/GithubLiveFolder.sys.mjs", import.meta.url), "utf8")
   .replace(/^import .*;$/m, "").replace("export class nsGithubLiveFolderProvider", "globalThis.Provider = class nsGithubLiveFolderProvider");
-const context = vm.createContext({ URL, console, Services: { prefs: { getBoolPref: () => false } },
+// The provider lazily loads ZenGithubPulls (gh-17189); serve the real module.
+const pulls = await import(new URL("../../src/zen/integrations/providers/ZenGithubPulls.sys.mjs", import.meta.url));
+const ChromeUtils = { defineESModuleGetters(target, map) { for (const name of Object.keys(map)) target[name] = pulls[name]; } };
+const context = vm.createContext({ URL, console, ChromeUtils, Services: { prefs: { getBoolPref: () => false } },
   nsZenLiveFolderProvider: class {
     constructor({ id, state, manager }) { this.id = id; this.state = { ...state }; this.manager = manager; }
     onOptionTrigger() {}

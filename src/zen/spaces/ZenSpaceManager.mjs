@@ -395,7 +395,10 @@ class nsZenWorkspaces {
    */
   getEssentialsSection(container = 0) {
     if (container && typeof container === "object") {
-      container = container.getAttribute("usercontextid");
+      const target = gBrowser.isTabGroup(container)
+        ? container.tabs?.[0]
+        : container;
+      container = target?.getAttribute("usercontextid");
     }
     container = parseInt(container, 10) || 0;
     if (!this.containerSpecificEssentials) {
@@ -2005,11 +2008,10 @@ class nsZenWorkspaces {
     return this.moveTabsToWorkspace([tab], workspaceID);
   }
 
-  moveTabsToWorkspace(tabs, workspaceID) {
-    const newTabPlacement = Services.prefs.getBoolPref(
-      "zen.view.show-newtab-button-top",
-      false
-    );
+  moveTabsToWorkspace(tabs, workspaceID, { append = false } = {}) {
+    const newTabPlacement =
+      !append &&
+      Services.prefs.getBoolPref("zen.view.show-newtab-button-top", false);
     // New Tab placement only affects ordinary tabs. Process prepended tabs in
     // reverse order, but append pins in order without mutating the caller.
     tabs = newTabPlacement
@@ -3431,51 +3433,44 @@ class nsZenWorkspaces {
     };
     setAttribute(document.getElementById("cmd_zenCtxDeleteWorkspace"),
       "disabled", hasMultipleWorkspaces ? null : "true");
-    const menubar = document.getElementById("zen-spaces-menubar")?.querySelector("menupopup");
-    const movePopup = document.getElementById("moveTabOptionsMenu");
+    // The tab context menu's "Move to" submenu is filled by ZenFolders
+    // (#fillMoveTabMenu, upstream gh-10577); only the Spaces menubar is kept here.
+    const popup = document.getElementById("zen-spaces-menubar")?.querySelector("menupopup");
+    if (!popup) {
+      return;
+    }
     const signature = JSON.stringify(workspaces.map(({ uuid, name, icon }) =>
       [uuid, name, icon]));
-    for (const popup of [menubar, movePopup]) {
-      if (!popup) continue;
-      const isMoveTabPopup = popup === movePopup;
-      let cached = this.#workspaceMenus.get(popup);
-      if (cached?.signature !== signature ||
-          cached.nodes.some(node => node.parentNode !== popup)) {
-        for (const item of popup.querySelectorAll(".zen-workspace-context-menu-item")) {
-          item.remove();
-        }
-        const separator = document.createXULElement("menuseparator");
-        separator.classList.add("zen-workspace-context-menu-item");
-        const items = workspaces.map((workspace, index) => {
-          const item = this.generateMenuItemForWorkspace(workspace, isMoveTabPopup);
-          if (isMoveTabPopup) {
-            item.setAttribute("command", "cmd_zenChangeWorkspaceTab");
-          } else {
-            if (index < 10) item.setAttribute("key", `zen-workspace-switch-${index + 1}`);
-            item.addEventListener("command", () => {
-              this.changeWorkspaceWithID(item.getAttribute("zen-workspace-id"));
-            });
-          }
-          return item;
+    let cached = this.#workspaceMenus.get(popup);
+    if (cached?.signature !== signature ||
+        cached.nodes.some(node => node.parentNode !== popup)) {
+      for (const item of popup.querySelectorAll(".zen-workspace-context-menu-item")) {
+        item.remove();
+      }
+      const separator = document.createXULElement("menuseparator");
+      separator.classList.add("zen-workspace-context-menu-item");
+      const items = workspaces.map((workspace, index) => {
+        const item = this.generateMenuItemForWorkspace(workspace);
+        if (index < 10) item.setAttribute("key", `zen-workspace-switch-${index + 1}`);
+        item.addEventListener("command", () => {
+          this.changeWorkspaceWithID(item.getAttribute("zen-workspace-id"));
         });
-        const nodes = isMoveTabPopup ? [...items, separator] : [separator, ...items];
-        const fragment = document.createDocumentFragment();
-        fragment.append(...nodes);
-        popup.insertBefore(fragment, isMoveTabPopup ? popup.firstChild :
-          document.getElementById("zen-menubar-manage-spaces-separator"));
-        cached = { signature, items, nodes, separator };
-        this.#workspaceMenus.set(popup, cached);
-      }
-      setAttribute(cached.separator, "hidden",
-        isMoveTabPopup && !hasMultipleWorkspaces ? "true" : null);
-      for (const item of cached.items) {
-        const current = item.getAttribute("zen-workspace-id") === this.activeWorkspace;
-        setAttribute(item, "hidden", isMoveTabPopup && current ? "true" : null);
-        setAttribute(item, "checked", !isMoveTabPopup &&
-          AppConstants.platform !== "linux" && current ? "true" : null);
-        setAttribute(item, "disabled", !isMoveTabPopup &&
-          AppConstants.platform === "linux" && current ? "true" : null);
-      }
+        return item;
+      });
+      const nodes = [separator, ...items];
+      const fragment = document.createDocumentFragment();
+      fragment.append(...nodes);
+      popup.insertBefore(fragment,
+        document.getElementById("zen-menubar-manage-spaces-separator"));
+      cached = { signature, items, nodes, separator };
+      this.#workspaceMenus.set(popup, cached);
+    }
+    for (const item of cached.items) {
+      const current = item.getAttribute("zen-workspace-id") === this.activeWorkspace;
+      setAttribute(item, "checked",
+        AppConstants.platform !== "linux" && current ? "true" : null);
+      setAttribute(item, "disabled",
+        AppConstants.platform === "linux" && current ? "true" : null);
     }
   }
 
@@ -3712,7 +3707,7 @@ class nsZenWorkspaces {
           workspaceObject.containerTabId
         );
         const essentialNumChildren = [...essentialContainer.children].filter(
-          child => !child.hasAttribute("zen-drag-placeholder")
+          child => child !== essentialContainer.essentialsPromo
         ).length;
         let essentialHackType = 0;
         if (essentialNumChildren === 6 || essentialNumChildren === 9) {
@@ -4228,12 +4223,9 @@ class nsZenWorkspaces {
     }
   }
 
-  async changeTabWorkspace(workspaceID) {
-    const tabs = TabContextMenu.contextTab.multiselected
-      ? gBrowser.selectedTabs
-      : [TabContextMenu.contextTab];
+  async changeTabWorkspace(workspaceID, tabs) {
     document.getElementById("tabContextMenu").hidePopup();
-    this.moveTabsToWorkspace(tabs, workspaceID);
+    this.moveTabsToWorkspace([...tabs], workspaceID);
     // Make sure we select the last tab in the new workspace
     this.lastSelectedWorkspaceTabs[workspaceID] =
       gZenGlanceManager.getTabOrGlanceParent(tabs[tabs.length - 1]);
@@ -4400,6 +4392,9 @@ class nsZenWorkspaces {
       let children = this.tabboxChildren;
       return children.filter(node => gBrowser.isTabGroup(node));
     }
+    const essentialsContainers = document.querySelectorAll(
+      "#zen-essentials .zen-essentials-container"
+    );
     const pinnedContainers = [];
     const normalContainers = [];
     for (const workspace of this._workspaceCache) {
@@ -4409,7 +4404,11 @@ class nsZenWorkspaces {
         normalContainers.push(container.tabsContainer);
       }
     }
-    const containers = [...pinnedContainers, ...normalContainers];
+    const containers = [
+      ...essentialsContainers,
+      ...pinnedContainers,
+      ...normalContainers,
+    ];
     const tabGroups = [];
     for (const container of containers) {
       for (const tabGroup of container.querySelectorAll("tab-group")) {
@@ -4604,7 +4603,10 @@ class nsZenWorkspaces {
       // Essential tabs should always be inserted at the end of the essentials section
       const essentialsSection = this.getEssentialsSection(tab);
       if (essentialsSection) {
-        essentialsSection.appendChild(tab);
+        const target = tab.group?.hasAttribute("split-view-group")
+          ? tab.group
+          : tab;
+        essentialsSection.appendChild(target);
       }
     } else if (tab.pinned) {
       // Pinned tabs should always be inserted at the end of the pinned tabs container

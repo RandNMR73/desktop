@@ -1,5 +1,5 @@
 diff --git a/browser/components/urlbar/content/UrlbarShared.mjs b/browser/components/urlbar/content/UrlbarShared.mjs
-index b07c68d..aed0a88 100644
+index b07c68da2d2c22f1755c2b50f7fedd3f12bf4bb0..18a3064daf255aa0a5a9ff5f547066ba71850df2 100644
 --- a/browser/components/urlbar/content/UrlbarShared.mjs
 +++ b/browser/components/urlbar/content/UrlbarShared.mjs
 @@ -188,6 +188,7 @@ export const UrlbarShared = {
@@ -18,16 +18,17 @@ index b07c68d..aed0a88 100644
    }),
  
    // Defines UrlbarResult types.
-@@ -251,6 +253,8 @@ export const UrlbarShared = {
+@@ -251,6 +253,9 @@ export const UrlbarShared = {
      OTHER_NETWORK: 6,
      ADDON: 7,
      ACTIONS: 8,
 +    ZEN_ACTIONS: 9,
 +    WORKSPACES: 10,
++    ZEN_SITE_SEARCH: 11,
    }),
  
    // Results are categorized into groups to help the muxer compose them.  See
-@@ -287,6 +291,8 @@ export const UrlbarShared = {
+@@ -287,6 +292,8 @@ export const UrlbarShared = {
      SUGGESTED_INDEX: "suggestedIndex",
      TAIL_SUGGESTION: "tailSuggestion",
      TEMPORAL_SUGGESTION: "temporalSuggestion",
@@ -36,7 +37,7 @@ index b07c68d..aed0a88 100644
    }),
  
    // Defines provider types.
-@@ -485,6 +491,14 @@ export const UrlbarShared = {
+@@ -485,6 +492,14 @@ export const UrlbarShared = {
          telemetryLabel: "actions",
          uiLabel: "urlbar-searchmode-actions4",
        },
@@ -51,7 +52,7 @@ index b07c68d..aed0a88 100644
      ]);
    },
  
-@@ -502,6 +516,7 @@ export const UrlbarShared = {
+@@ -502,6 +517,7 @@ export const UrlbarShared = {
      if (UrlbarPrefs.get("scotchBonnet.enableOverride")) {
        keys.push(this.RESTRICT_TOKENS.ACTION);
      }
@@ -59,7 +60,7 @@ index b07c68d..aed0a88 100644
      return new Set(keys);
    },
  
-@@ -603,6 +618,13 @@ export const UrlbarShared = {
+@@ -603,6 +619,13 @@ export const UrlbarShared = {
     *   Null if the result has nothing to load.
     */
    getLoadRequestFromResult(result, { element = null } = {}) {
@@ -73,7 +74,7 @@ index b07c68d..aed0a88 100644
      if (
        result.payload.engine &&
        (result.type == UrlbarShared.RESULT_TYPE.SEARCH ||
-@@ -1109,6 +1131,11 @@ export const UrlbarShared = {
+@@ -1109,6 +1132,13 @@ export const UrlbarShared = {
            return UrlbarShared.RESULT_GROUP.HEURISTIC_FALLBACK;
          case "UrlbarProviderHistoryUrlHeuristic":
            return UrlbarShared.RESULT_GROUP.HEURISTIC_HISTORY_URL;
@@ -82,10 +83,12 @@ index b07c68d..aed0a88 100644
 +            return UrlbarShared.RESULT_GROUP.ZEN_WORKSPACE;
 +          }
 +          return UrlbarShared.RESULT_GROUP.ZEN_ACTION;
++        case "ZenUrlbarProviderSiteSearch":
++          return UrlbarShared.RESULT_GROUP.HEURISTIC_FALLBACK;
          case "UrlbarProviderOmnibox":
            return UrlbarShared.RESULT_GROUP.HEURISTIC_OMNIBOX;
          case "UrlbarProviderRestrictKeywordsAutofill":
-@@ -1137,6 +1164,7 @@ export const UrlbarShared = {
+@@ -1137,6 +1167,7 @@ export const UrlbarShared = {
        case "UrlbarProviderAboutPages":
          return UrlbarShared.RESULT_GROUP.ABOUT_PAGES;
        case "UrlbarProviderInputHistory":
