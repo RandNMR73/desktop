@@ -65,7 +65,7 @@ function fixture() {
     frames,
     attrs,
     mutate(n = 1) {
-      for (let i = 0; i < n; i++) callback();
+      for (let i = 0; i < n; i++) callback([{ type: "attributes" }]);
     },
     flush() {
       const fs = [...frames.values()];
