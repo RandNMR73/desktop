@@ -22,6 +22,8 @@ support-files = [
 
 ["browser_pointer_outside_dismiss.js"]
 
+["browser_newtab_preload_default.js"]
+
 ["browser_sidebar_provider.js"]
 
 ["browser_site_search_chip.js"]
