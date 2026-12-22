@@ -1,5 +1,5 @@
 diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
-index 244a680..cad5329 100644
+index 244a680..0cee97a 100644
 --- a/widget/cocoa/nsCocoaWindow.mm
 +++ b/widget/cocoa/nsCocoaWindow.mm
 @@ -91,9 +91,13 @@
@@ -16,7 +16,7 @@ index 244a680..cad5329 100644
  #include "mozilla/widget/Screen.h"
  
  #ifdef ACCESSIBILITY
-@@ -1470,6 +1474,141 @@ mozilla::VibrancyManager& nsCocoaWindow::EnsureVibrancyManager() {
+@@ -1470,6 +1474,141 @@ - (NSRect)_opaqueRectForWindowMoveWhenInTitlebar {
  }
  @end
  
@@ -158,7 +158,7 @@ index 244a680..cad5329 100644
  void nsCocoaWindow::UpdateWindowDraggingRegion(
      const LayoutDeviceIntRegion& aRegion) {
    // mChildView returns YES from mouseDownCanMoveWindow, so we need to put
-@@ -2964,6 +3103,17 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
+@@ -2964,6 +3103,17 @@ - (void)scrollWheel:(NSEvent*)theEvent {
          theEvent, eventTimeStamp, position, preciseDelta, lineOrPageDelta,
          modifiers);
  
@@ -176,7 +176,25 @@ index 244a680..cad5329 100644
      geckoChildDeathGrip->DispatchAPZWheelInputEvent(panEvent);
    } else if (usePreciseDeltas) {
      // This is on 10.6 or old touchpads that don't have any phase information.
-@@ -4058,7 +4208,9 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
+@@ -3775,6 +3925,17 @@ - (void)flagsChanged:(NSEvent*)theEvent {
+   NS_ENSURE_TRUE(mGeckoChild, );
+ 
+   nsAutoRetainCocoaObject kungFuDeathGrip(self);
++
++#ifdef ACCESSIBILITY
++  // Zen: build the tree while the rest of a hint tool's shortcut is typed.
++  constexpr NSEventModifierFlags kHintChord =
++      NSEventModifierFlagControl | NSEventModifierFlagOption;
++  if (([theEvent modifierFlags] & kHintChord) == kHintChord &&
++      mozilla::a11y::MacHintChordPressed()) {
++    (void)[self accessible];
++  }
++#endif
++
+   mTextInputHandler->HandleFlagsChanged(theEvent);
+ 
+   NS_OBJC_END_TRY_IGNORE_BLOCK;
+@@ -4058,7 +4219,9 @@ - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
  // NSDraggingDestination
  - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender {
    MOZ_LOG(sCocoaLog, LogLevel::Info, ("ChildView draggingUpdated: entered\n"));
@@ -187,7 +205,7 @@ index 244a680..cad5329 100644
  }
  
  // NSDraggingDestination
-@@ -4074,6 +4226,9 @@ static gfx::IntPoint GetIntegerDeltaForEvent(NSEvent* aEvent) {
+@@ -4074,6 +4237,9 @@ - (void)draggingExited:(id<NSDraggingInfo>)sender {
  - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
    nsAutoRetainCocoaObject kungFuDeathGrip(self);
    BOOL handled = [self doDragAction:eDrop sender:sender] != NSDragOperationNone;
@@ -197,7 +215,26 @@ index 244a680..cad5329 100644
    NS_IF_RELEASE(mDragService);
    return handled;
  }
-@@ -5130,6 +5285,10 @@ void nsCocoaWindow::DestroyNativeWindow() {
+@@ -4772,6 +4938,8 @@ - (id)accessibilityHitTest:(NSPoint)point {
+ }
+ 
+ - (id)accessibilityFocusedUIElement {
++  if (!mozilla::a11y::ShouldA11yBeEnabled())
++    mozilla::a11y::MacClientWantsTree();
+   if (!mozilla::a11y::ShouldA11yBeEnabled())
+     return [super accessibilityFocusedUIElement];
+ 
+@@ -4820,6 +4988,9 @@ - (BOOL)accessibilityIsAttributeSettable:(NSString*)attribute {
+ - (id)accessibilityAttributeValue:(NSString*)attribute {
+   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
+ 
++  if (!mozilla::a11y::ShouldA11yBeEnabled() &&
++      [attribute isEqualToString:NSAccessibilityChildrenAttribute])
++    mozilla::a11y::MacClientWantsTree();
+   if (!mozilla::a11y::ShouldA11yBeEnabled())
+     return [super accessibilityAttributeValue:attribute];
+ 
+@@ -5130,6 +5301,10 @@ - (BOOL)wantsBestResolutionOpenGLSurface {
  nsCocoaWindow::~nsCocoaWindow() {
    NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
  
@@ -208,7 +245,7 @@ index 244a680..cad5329 100644
    RemoveAllChildren();
    if (mWindow && mWindowMadeHere) {
      CancelAllTransitions();
-@@ -5822,7 +5981,9 @@ void nsCocoaWindow::Show(bool aState) {
+@@ -5822,7 +5997,9 @@ static void SyncPopoverBounds(NSPopover* aPopover,
      } else {
        NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
        EnsureFrameIsOnScreen();
@@ -219,7 +256,7 @@ index 244a680..cad5329 100644
            [mWindow respondsToSelector:@selector(setAnimationBehavior:)]) {
          NSWindowAnimationBehavior behavior;
          if (mIsAnimationSuppressed) {
-@@ -5832,6 +5993,10 @@ void nsCocoaWindow::Show(bool aState) {
+@@ -5832,6 +6009,10 @@ static void SyncPopoverBounds(NSPopover* aPopover,
              case nsIWidget::eDocumentWindowAnimation:
                behavior = NSWindowAnimationBehaviorDocumentWindow;
                break;
@@ -230,7 +267,7 @@ index 244a680..cad5329 100644
              default:
                MOZ_FALLTHROUGH_ASSERT("unexpected mAnimationType value");
              case nsIWidget::eGenericWindowAnimation:
-@@ -6179,6 +6344,19 @@ static CGSRemoveWindowsFromSpacesFunc GetCGSRemoveWindowsFromSpacesFunc() {
+@@ -6179,6 +6360,19 @@ static CGSRemoveWindowsFromSpacesFunc GetCGSRemoveWindowsFromSpacesFunc() {
    return func;
  }
  
@@ -250,7 +287,7 @@ index 244a680..cad5329 100644
  void nsCocoaWindow::GetWorkspaceID(nsAString& workspaceID) {
    workspaceID.Truncate();
    int32_t sid = GetWorkspaceID();
-@@ -7571,6 +7749,11 @@ void nsCocoaWindow::SetColorScheme(const Maybe<ColorScheme>& aScheme) {
+@@ -7571,6 +7765,11 @@ static bool IsOcclusionTrackingDisabledByEnv() {
    if (mWindow.appearance != appearance) {
      mWindow.appearance = appearance;
    }
@@ -262,7 +299,7 @@ index 244a680..cad5329 100644
    NS_OBJC_END_TRY_IGNORE_BLOCK;
  }
  
-@@ -8291,6 +8474,9 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+@@ -8291,6 +8490,9 @@ - (void)windowDidDeminiaturize:(NSNotification*)aNotification {
  }
  
  - (BOOL)windowShouldZoom:(NSWindow*)window toFrame:(NSRect)proposedFrame {
@@ -272,7 +309,7 @@ index 244a680..cad5329 100644
    if (!mHasEverBeenZoomed && window.isZoomed) {
      return NO;  // See bug 429954.
    }
-@@ -8431,6 +8617,17 @@ static NSMutableSet* gSwizzledFrameViewClasses = nil;
+@@ -8431,6 +8633,17 @@ + (NSUInteger)_validateStyleMask:(NSUInteger)aStyleMask {
    return [super _validateStyleMask:(aStyleMask & ~keep)] | keep;
  }
  
@@ -290,7 +327,7 @@ index 244a680..cad5329 100644
  // The Picture-in-Picture player is non-activating so that it can float over
  // another application's fullscreen Space (bug 1688932). A click into it should
  // still activate the application like a click into any other window, so that
-@@ -9429,6 +9626,9 @@ static const NSUInteger kWindowShadowOptionsTooltip = 4;
+@@ -9429,6 +9642,9 @@ - (void)showPopoverRelativeToRect:(NSRect)positioningRect
      [mPopover setShouldHideAnchor:hiddenAnchor];
  #pragma clang diagnostic pop
  

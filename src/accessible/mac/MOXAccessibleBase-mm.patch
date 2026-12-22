@@ -1,0 +1,13 @@
+diff --git a/accessible/mac/MOXAccessibleBase.mm b/accessible/mac/MOXAccessibleBase.mm
+index 5e3d28c..fe66aea 100644
+--- a/accessible/mac/MOXAccessibleBase.mm
++++ b/accessible/mac/MOXAccessibleBase.mm
+@@ -135,6 +135,8 @@ - (NSArray*)accessibilityAttributeNames {
+ 
+ - (id)accessibilityAttributeValue:(NSString*)attribute {
+   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
++  mozilla::a11y::MacClientRead(
++      [attribute isEqualToString:NSAccessibilityParentAttribute]);
+   if ([self isExpired]) {
+     return nil;
+   }

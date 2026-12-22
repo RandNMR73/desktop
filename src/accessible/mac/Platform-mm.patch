@@ -1,16 +1,151 @@
 diff --git a/accessible/mac/Platform.mm b/accessible/mac/Platform.mm
-index bdd6917..0e37b75 100644
+index bdd6917..568cf54 100644
 --- a/accessible/mac/Platform.mm
 +++ b/accessible/mac/Platform.mm
-@@ -22,6 +22,7 @@
+@@ -16,12 +16,16 @@
+ #include "mozTextAccessible.h"
+ #include "MOXOuterDoc.h"
+ #include "MOXWebAreaAccessible.h"
++#include "nsAccessibilityService.h"
+ #include "nsAccUtils.h"
+ #include "TextRange.h"
+ 
  #include "nsAppShell.h"
  #include "nsCocoaUtils.h"
++#include "nsThreadUtils.h"
  #include "mozilla/EnumSet.h"
 +#include "mozilla/Preferences.h"
++#include "mozilla/TimeStamp.h"
  #include "mozilla/glean/AccessibleMetrics.h"
  
  // Available from 10.13 onwards; test availability at runtime before using
-@@ -428,13 +429,35 @@ static void EnableA11y() {
+@@ -416,6 +420,125 @@ static void EnableA11y() {
+       CrashReporter::Annotation::AccessibilityClient, client);
+ }
+ 
++// Zen: on-demand accessibility, see Platform.h.
++
++// A tool opted in and accessibility is not running for it yet.
++static bool sOptInHeld = false;
++static bool sIdleCheckPending = false;
++static TimeStamp sActiveSince;
++static TimeStamp sLastRead;
++static TimeStamp sLastChord;
++
++// Tools look around when the app comes to the front; that is not a use.
++static constexpr double kActivationQuietSeconds = 2.0;
++// How long a chord vouches for an opt-in that arrives after it.
++static constexpr double kChordSeconds = 2.0;
++
++static uint32_t IdleSeconds() {
++  return Preferences::GetUint("zen.accessibility.mac.idle-seconds", 60);
++}
++
++static bool Within(const TimeStamp& aSince, double aSeconds) {
++  return !aSince.IsNull() && (TimeStamp::Now() - aSince).ToSeconds() < aSeconds;
++}
++
++static bool IsAssistiveTechnologyActive() {
++  auto [clients, _] = GetClients();
++  return !clients.contains(Client::Unknown);
++}
++
++static void ScheduleIdleCheck(double aSeconds);
++
++static void IdleCheck() {
++  sIdleCheckPending = false;
++  if (!GetAccService()) {
++    return;
++  }
++  const uint32_t idle = IdleSeconds();
++  if (!idle || PlatformDisabledState() == ePlatformIsForceEnabled ||
++      Preferences::GetBool("accessibility.mac.enable_on_any_role_query",
++                           false)) {
++    return;
++  }
++  if (IsAssistiveTechnologyActive()) {
++    // VoiceOver and the like own accessibility while they run.
++    ScheduleIdleCheck(idle);
++    return;
++  }
++  if (Within(sLastRead, idle)) {
++    ScheduleIdleCheck(idle - (TimeStamp::Now() - sLastRead).ToSeconds());
++    return;
++  }
++  // The tool stays opted in; its next use starts accessibility again. If the
++  // flag is already off, the tool has opted out and only the service is left.
++  sOptInHeld = sOptInHeld || sA11yShouldBeEnabled;
++  sA11yShouldBeEnabled = false;
++  MaybeShutdownAccService(nsAccessibilityService::ePlatformAPI);
++}
++
++static void ScheduleIdleCheck(double aSeconds) {
++  if (sIdleCheckPending) {
++    return;
++  }
++  sIdleCheckPending = NS_SUCCEEDED(NS_DelayedDispatchToCurrentThread(
++      NS_NewRunnableFunction("a11y::IdleCheck", [] { IdleCheck(); }),
++      uint32_t(std::max(aSeconds, 1.0) * 1000)));
++}
++
++static void StartOnDemand() {
++  sOptInHeld = false;
++  sLastRead = TimeStamp::Now();
++  EnableA11y();
++  ScheduleIdleCheck(IdleSeconds());
++}
++
++static void ClientOptedIn() {
++  if (sA11yShouldBeEnabled) {
++    return;
++  }
++  // Start at once when holding is turned off, for assistive technology, when a
++  // hint shortcut is being pressed, and when the service still runs (window
++  // managers opt out and back in around every window move).
++  if (!IdleSeconds() || IsAssistiveTechnologyActive()) {
++    sOptInHeld = false;
++    EnableA11y();
++  } else if (GetAccService() || Within(sLastChord, kChordSeconds)) {
++    StartOnDemand();
++  } else {
++    sOptInHeld = true;
++  }
++}
++
++static void ClientOptedOut() {
++  sOptInHeld = false;
++  sA11yShouldBeEnabled = false;
++}
++
++void MacAppBecameActive() { sActiveSince = TimeStamp::Now(); }
++
++bool MacHintChordPressed() {
++  sLastChord = TimeStamp::Now();
++  if (!sOptInHeld) {
++    return false;
++  }
++  StartOnDemand();
++  return true;
++}
++
++void MacClientWantsTree() {
++  if (sOptInHeld && [NSApp isActive] &&
++      !Within(sActiveSince, kActivationQuietSeconds)) {
++    StartOnDemand();
++  }
++}
++
++void MacClientRead(bool aIsParent) {
++  // The system's window tracker keeps asking for AXParent on its own.
++  if (!aIsParent) {
++    sLastRead = TimeStamp::Now();
++  }
++}
++
+ }  // namespace a11y
+ }  // namespace mozilla
+ 
+@@ -428,18 +551,40 @@ @implementation GeckoNSApplication (a11y)
  - (NSAccessibilityRole)accessibilityRole {
    // Clients such as Voice Control need Gecko accessibility on a role query,
    // without enabling AppKit's Enhanced UI window animations.
@@ -46,4 +181,11 @@ index bdd6917..0e37b75 100644
 +  }
    if ([attribute isEqualToString:@"AXEnhancedUserInterface"]) {
      if ([value intValue] == 1) {
-       mozilla::a11y::EnableA11y();
+-      mozilla::a11y::EnableA11y();
++      mozilla::a11y::ClientOptedIn();
+     } else {
+-      mozilla::a11y::sA11yShouldBeEnabled = false;
++      mozilla::a11y::ClientOptedOut();
+     }
+   }
+ 
