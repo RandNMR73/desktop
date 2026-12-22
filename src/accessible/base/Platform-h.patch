@@ -1,0 +1,28 @@
+diff --git a/accessible/base/Platform.h b/accessible/base/Platform.h
+index fca691f..a970993 100644
+--- a/accessible/base/Platform.h
++++ b/accessible/base/Platform.h
+@@ -136,6 +136,23 @@ bool LocalizeString(const nsAString& aToken, nsAString& aLocalized);
+ #endif
+ 
+ #ifdef MOZ_WIDGET_COCOA
++/**
++ * Zen: tools such as Homerow opt in to accessibility each time the app comes
++ * to the front, long before anyone uses them. The opt-in is held until one of
++ * these says it is needed, and accessibility stops again after
++ * zen.accessibility.mac.idle-seconds without a read (0: start at once and
++ * never stop, as upstream does).
++ */
++// The application became active.
++void MacAppBecameActive();
++// Control and Option are both down, as in the shortcuts of keyboard hint
++// tools. Returns true when this started accessibility.
++bool MacHintChordPressed();
++// A client asks a view for its children or focus while accessibility is off.
++void MacClientWantsTree();
++// A client read attribute aIsParent (AXParent) or any other one.
++void MacClientRead(bool aIsParent);
++
+ class TextRange;
+ void PlatformTextSelectionChangeEvent(Accessible* aTarget,
+                                       const nsTArray<TextRange>& aSelection);

@@ -1,0 +1,57 @@
+diff --git a/accessible/tests/gtest/TestMacAccessibilityActivation.mm b/accessible/tests/gtest/TestMacAccessibilityActivation.mm
+index 67f0710..d334504 100644
+--- a/accessible/tests/gtest/TestMacAccessibilityActivation.mm
++++ b/accessible/tests/gtest/TestMacAccessibilityActivation.mm
+@@ -7,6 +7,7 @@
+ #include "mozilla/Preferences.h"
+ #include "mozilla/ScopeExit.h"
+ #include "mozilla/a11y/Platform.h"
++#include "nsAccessibilityService.h"
+ 
+ using namespace mozilla;
+ 
+@@ -18,6 +19,11 @@
+     bool hadUserValue = Preferences::HasUserValue(pref);
+     int32_t originalPref = Preferences::GetInt(pref, 0);
+     Preferences::SetInt(pref, 0);
++    // Zen holds opt-ins and ignores role queries by default.
++    constexpr auto idlePref = "zen.accessibility.mac.idle-seconds";
++    constexpr auto rolePref = "accessibility.mac.enable_on_any_role_query";
++    Preferences::SetInt(idlePref, 0);
++    Preferences::SetBool(rolePref, true);
+     bool wasGeckoA11yEnabled = a11y::ShouldA11yBeEnabled();
+     bool wasEnhancedUIEnabled = [[NSApp
+         accessibilityAttributeValue:@"AXEnhancedUserInterface"] boolValue];
+@@ -27,6 +33,8 @@
+       if (wasGeckoA11yEnabled && !wasEnhancedUIEnabled) {
+         [NSApp accessibilityRole];
+       }
++      Preferences::ClearUser(idlePref);
++      Preferences::ClearUser(rolePref);
+       if (hadUserValue) {
+         Preferences::SetInt(pref, originalPref);
+       } else {
+@@ -61,3 +69,23 @@
+         boolValue]);
+   }
+ }
++
++TEST(MacAccessibilityActivation, OptInIsHeldUntilHintChord)
++{
++  ASSERT_NE(NSApp, nil);
++  @autoreleasepool {
++    if (a11y::ShouldA11yBeEnabled() || GetAccService()) {
++      GTEST_SKIP() << "accessibility is already in use";
++    }
++    auto restore = MakeScopeExit([] {
++      [NSApp accessibilitySetValue:@NO forAttribute:@"AXEnhancedUserInterface"];
++    });
++    [NSApp accessibilitySetValue:@YES forAttribute:@"AXManualAccessibility"];
++    EXPECT_FALSE(a11y::ShouldA11yBeEnabled());
++    a11y::MacClientRead(false);
++    EXPECT_FALSE(a11y::ShouldA11yBeEnabled());
++    EXPECT_TRUE(a11y::MacHintChordPressed());
++    EXPECT_TRUE(a11y::ShouldA11yBeEnabled());
++    EXPECT_FALSE(a11y::MacHintChordPressed());
++  }
++}

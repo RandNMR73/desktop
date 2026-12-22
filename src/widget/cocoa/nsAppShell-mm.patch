@@ -1,0 +1,25 @@
+diff --git a/widget/cocoa/nsAppShell.mm b/widget/cocoa/nsAppShell.mm
+index 13ceec4..763a00b 100644
+--- a/widget/cocoa/nsAppShell.mm
++++ b/widget/cocoa/nsAppShell.mm
+@@ -50,6 +50,9 @@
+ #include "mozilla/Services.h"
+ #include "mozilla/StaticPrefs_widget.h"
+ #include "nsIObserverService.h"
++#ifdef ACCESSIBILITY
++#  include "mozilla/a11y/Platform.h"
++#endif
+ 
+ using namespace mozilla;
+ using namespace mozilla::widget;
+@@ -1242,6 +1245,10 @@ - (void)applicationWillTerminate:(NSNotification*)aNotification {
+ - (void)applicationDidBecomeActive:(NSNotification*)aNotification {
+   NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
+ 
++#ifdef ACCESSIBILITY
++  mozilla::a11y::MacAppBecameActive();
++#endif
++
+   // [NSEvent modifierFlags] is valid on every kind of event, so we don't need
+   // to worry about getting an NSInternalInconsistencyException here.
+   NSEvent* currentEvent = [NSApp currentEvent];

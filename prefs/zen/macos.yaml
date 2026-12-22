@@ -41,3 +41,10 @@
 - name: apz.overscroll.zero_range.enabled
   value: true
   condition: "defined(XP_MACOSX)"
+
+# Tools such as Homerow ask for accessibility whenever the app comes to the
+# front. It starts when one of their shortcuts needs it and stops after this
+# many seconds without a read. 0: start at once and never stop.
+- name: zen.accessibility.mac.idle-seconds
+  value: 60
+  condition: "defined(XP_MACOSX)"
