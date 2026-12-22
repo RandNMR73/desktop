@@ -1,0 +1,25 @@
+diff --git a/gfx/layers/ipc/CompositorThread.cpp b/gfx/layers/ipc/CompositorThread.cpp
+--- a/gfx/layers/ipc/CompositorThread.cpp
++++ b/gfx/layers/ipc/CompositorThread.cpp
+@@ -16,6 +16,10 @@
+ #include "mozilla/media/MediaSystemResourceService.h"
+ #include "nsThread.h"
+ #include "nsThreadUtils.h"
++#ifdef XP_MACOSX
++#  include <pthread.h>
++#  include <sys/qos.h>
++#endif
+ #ifdef XP_WIN
+ #  include "mozilla/WindowsUserHandleValidation.h"
+ #endif
+@@ -97,6 +101,10 @@ CompositorThreadHolder::CreateCompositorThread() {
+                 2048);
+             nsCOMPtr<nsIThread> thread = NS_GetCurrentThread();
+             static_cast<nsThread*>(thread.get())->SetUseHangMonitor(true);
++#ifdef XP_MACOSX
++            // Frame path: see RenderThread::Start.
++            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
++#endif
+ #ifdef XP_WIN
+             mozilla::ForceToGuiThreadAndFixTebValidateHandlesFlag();
+ #endif

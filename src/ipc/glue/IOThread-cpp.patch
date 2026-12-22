@@ -1,0 +1,28 @@
+diff --git a/ipc/glue/IOThread.cpp b/ipc/glue/IOThread.cpp
+--- a/ipc/glue/IOThread.cpp
++++ b/ipc/glue/IOThread.cpp
+@@ -6,6 +6,11 @@
+ #include "mozilla/ipc/NodeController.h"
+ #include "mozilla/Preferences.h"
+ 
++#ifdef XP_MACOSX
++#  include <pthread.h>
++#  include <sys/qos.h>
++#endif
++
+ #if defined(XP_WIN)
+ #  include <objbase.h>
+ #endif
+@@ -66,6 +71,12 @@ void IOThread::StartThread() {
+ 
+ void IOThread::Init() {
+   mEventTarget = base::Thread::message_loop()->SerialEventTarget();
++#ifdef XP_MACOSX
++  // Input, vsync and paint messages all pass through this thread, so it must
++  // not run below the threads waiting for them. Processes without a foreground
++  // role stay capped at the default QoS: see RenderThread::Start.
++  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
++#endif
+ }
+ 
+ void IOThread::StopThread() {

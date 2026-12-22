@@ -1,7 +1,24 @@
 diff --git a/gfx/webrender_bindings/src/bindings.rs b/gfx/webrender_bindings/src/bindings.rs
 --- a/gfx/webrender_bindings/src/bindings.rs
 +++ b/gfx/webrender_bindings/src/bindings.rs
-@@ -1488,6 +1488,7 @@
+@@ -994,6 +994,16 @@ struct GeckoProfilerHooks;
+ 
+ impl ProfilerHooks for GeckoProfilerHooks {
+     fn register_thread(&self, thread_name: &str) {
++        // The frame path: see RenderThread::Start. The low-priority scene
++        // builder ("WRSceneBuilderLP#") and the raster workers stay at default.
++        #[cfg(target_os = "macos")]
++        if thread_name.starts_with("WRRenderBackend#") || thread_name.starts_with("WRSceneBuilder#") {
++            extern "C" {
++                fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
++            }
++            const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
++            unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
++        }
+         gecko_profiler::register_thread(thread_name);
+     }
+ 
+@@ -1500,6 +1510,7 @@ extern "C" {
          rounded_clip_rect: DeviceIntRect,
          rounded_clip_radii: ClipRadius,
      );
@@ -9,7 +26,7 @@ diff --git a/gfx/webrender_bindings/src/bindings.rs b/gfx/webrender_bindings/src
      fn wr_compositor_start_compositing(
          compositor: *mut c_void,
          clear_color: ColorF,
-@@ -1640,6 +1641,12 @@
+@@ -1640,6 +1651,12 @@ impl Compositor for WrCompositor {
          }
      }
  
