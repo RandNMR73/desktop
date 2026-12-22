@@ -6,6 +6,7 @@ import checkForZenUpdates, {
   createWindowUpdateAnimation,
   playWindowSweepAnimation,
 } from "chrome://browser/content/ZenUpdates.mjs";
+import { ZenLinkPreconnect } from "chrome://browser/content/zen-components/ZenLinkPreconnect.mjs";
 
 /**
  * Drives the parts of Zen's per-window startup that have to happen in a fixed
@@ -114,6 +115,9 @@ class ZenStartup {
       await delayedStartupPromise;
       await SessionStore.promiseAllWindowsRestored;
       gZenCompactModeManager.init();
+      new ZenLinkPreconnect(window, (uri, win) =>
+        UrlbarUtils.setupSpeculativeConnection(uri, win)
+      );
       // Fix for https://github.com/zen-browser/desktop/issues/7605, specially in compact mode
       if (gURLBar.hasAttribute("breakout-extend")) {
         gURLBar.focus();
