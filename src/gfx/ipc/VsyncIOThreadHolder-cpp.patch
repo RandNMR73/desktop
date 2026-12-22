@@ -1,0 +1,29 @@
+diff --git a/gfx/ipc/VsyncIOThreadHolder.cpp b/gfx/ipc/VsyncIOThreadHolder.cpp
+--- a/gfx/ipc/VsyncIOThreadHolder.cpp
++++ b/gfx/ipc/VsyncIOThreadHolder.cpp
+@@ -5,6 +5,10 @@
+ #include "VsyncIOThreadHolder.h"
+ 
+ #include "mozilla/SchedulerGroup.h"
++#ifdef XP_MACOSX
++#  include <pthread.h>
++#  include <sys/qos.h>
++#endif
+ 
+ namespace mozilla {
+ namespace gfx {
+@@ -37,6 +41,14 @@
+    * It would be better if we could notify the IPC IO thread directly to avoid
+    * the extra ping-ponging but that doesn't seem possible. */
+   nsresult rv = NS_NewNamedThread("VsyncIOThread", getter_AddRefs(mThread));
++#ifdef XP_MACOSX
++  if (NS_SUCCEEDED(rv)) {
++    // Vsync drives every frame: see RenderThread::Start.
++    mThread->Dispatch(NS_NewRunnableFunction(
++        "VsyncIOThreadHolder::RaiseQoS",
++        [] { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0); }));
++  }
++#endif
+   return NS_SUCCEEDED(rv);
+ }
+ 

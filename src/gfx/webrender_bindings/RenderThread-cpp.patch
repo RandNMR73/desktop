@@ -1,0 +1,41 @@
+diff --git a/gfx/webrender_bindings/RenderThread.cpp b/gfx/webrender_bindings/RenderThread.cpp
+--- a/gfx/webrender_bindings/RenderThread.cpp
++++ b/gfx/webrender_bindings/RenderThread.cpp
+@@ -33,6 +33,12 @@
+ #include "mozilla/widget/CompositorWidget.h"
+ #include "nsThread.h"
+ #include "nsThreadUtils.h"
++#ifdef XP_MACOSX
++#  include <mach/mach.h>
++#  include <mach/task_policy.h>
++#  include <pthread.h>
++#  include <sys/qos.h>
++#endif
+ #include "transport/runnable_utils.h"
+ 
+ #ifdef XP_WIN
+@@ -200,6 +206,24 @@ void RenderThread::Start(uint32_t aNamespace) {
+             nsThread* nsthread = static_cast<nsThread*>(thread.get());
+             nsthread->SetUseHangMonitor(true);
+             nsthread->SetPriority(nsISupportsPriority::PRIORITY_HIGH);
++#ifdef XP_MACOSX
++            // macOS caps a spawned process's threads at the default QoS until
++            // the process has an application role, so asking for
++            // user-interactive QoS alone has no effect: every frame queued
++            // behind ordinary background work (builds, test runs) on a busy
++            // machine. Take the role, as Chromium does for its GPU process and
++            // ContentChild::Init does for pages. It has to happen here and not
++            // in GPUParent::Init: graphics setup registers the helper app with
++            // LaunchServices, which replaces the role with "non-UI".
++            if (XRE_IsGPUProcess()) {
++              task_category_policy_data_t category = {
++                  TASK_FOREGROUND_APPLICATION};
++              task_policy_set(mach_task_self(), TASK_CATEGORY_POLICY,
++                              reinterpret_cast<task_policy_t>(&category),
++                              TASK_CATEGORY_POLICY_COUNT);
++            }
++            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
++#endif
+ #ifdef XP_WIN
+             mozilla::ForceToGuiThreadAndFixTebValidateHandlesFlag();
+ #endif
