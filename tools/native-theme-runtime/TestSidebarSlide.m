@@ -67,6 +67,9 @@ int main(int argc, const char **argv) {
     int (*attach)(uint64_t,int,int,double,double,double,double,double,double) = dlsym(library,"zen_sidebar_controls_attach");
     int (*detach)(uint64_t) = dlsym(library,"zen_sidebar_controls_detach");
     int (*drawn)(uint64_t) = dlsym(library,"zen_sidebar_controls_drawn");
+    int (*holdStart)(uint64_t) = dlsym(library,"zen_sidebar_hold_start");
+    int (*holdDrawn)(uint64_t) = dlsym(library,"zen_sidebar_hold_drawn");
+    int (*holdEnd)(uint64_t) = dlsym(library,"zen_sidebar_hold_end");
     slide = dlsym(library,"zen_sidebar_slide_start");
     slideStatus = dlsym(library,"zen_sidebar_slide_status");
     Require(attach && detach, "controls capability");
@@ -103,7 +106,8 @@ int main(int argc, const char **argv) {
     Require(drawn(handle) == 0, "nothing presented since the rows were held");
     CALayer *tile = CALayer.layer;
     tile.contents = [NSImage imageNamed:NSImageNameCaution];
-    [((NSView *)popup.contentView.subviews[0]).layer addSublayer:tile];
+    tile.frame = CGRectMake(20, 30, 40, 50);
+    [rows addSublayer:tile];
     Require(drawn(handle) == 1, "a new surface counts as presented");
     Require(sidebar(handle,1,1,X,Y,W,H,VW,VH) == 0, "surface");
     for (int i = 0; i < 200 && status(handle,1,1) == 0; ++i) Spin(.01);
@@ -116,6 +120,33 @@ int main(int argc, const char **argv) {
     printf("reveal: rows within %.2f pt of the frame, %d moving samples\n", gap, moving);
     Require(moving >= 3 && gap < .5, "revealed rows left the frame behind them");
     Require(CATransform3DIsIdentity(rows.sublayerTransform), "revealed rows rest in place");
+
+    // Docking: the popup and surface go, their last frame stays in place.
+    Require(holdStart(handle) == 0, "hold");
+    NSView *hold = Find(chrome, @"ZenSidebarHold");
+    CALayer *copy = hold.layer.sublayers.firstObject, *copiedTile = nil;
+    for (CALayer *layer in copy.sublayers) if (layer.contents == tile.contents) copiedTile = layer;
+    Require(copiedTile != nil, "held rows keep their pixels");
+    Require(copy.contentsAreFlipped == rows.contentsAreFlipped, "held rows keep their direction");
+    const NSRect was = [popup convertRectToScreen:[rows convertRect:tile.frame toLayer:popup.contentView.superview.layer ?: rows]];
+    const NSRect is = [window convertRectToScreen:[copy convertRect:copiedTile.frame
+      toLayer:window.contentView.superview.layer ?: window.contentView.layer]];
+    printf("hold:   tile at %s, was %s\n", NSStringFromRect(is).UTF8String, NSStringFromRect(was).UTF8String);
+    Require(fabs(NSMinX(is) - NSMinX(was)) < .5 && fabs(NSMinY(is) - NSMinY(was)) < .5, "held rows stay in place");
+    clearSurface(handle);
+    Require(surface.superview == chrome, "clearing the surface leaves the held one");
+    Require(holdDrawn(handle) == 0, "the main window drew nothing yet");
+    CALayer *docked = CALayer.layer; docked.contents = tile.contents;
+    [chrome.layer insertSublayer:docked atIndex:0];
+    Require(holdDrawn(handle) == 1, "the main window drew the docked sidebar");
+    Require(holdEnd(handle) == 0 && !hold.superview && !surface.superview, "the hold ends completely");
+    Require(holdStart(handle) != 0, "nothing floating, nothing to hold");
+    [docked removeFromSuperlayer];
+    Require(sidebar(handle,1,1,X,Y,W,H,VW,VH) == 0, "surface again");
+    for (int i = 0; i < 200 && status(handle,1,1) == 0; ++i) Spin(.01);
+    surface = Find(chrome, @"ZenFloatingSidebarSurface");
+    Require(attach(handle,1,0,X,Y,W,H,VW,VH) == 0 && slide(handle,1,1,1,0,X,Y,W,H,VW,VH) == 0, "reveal again");
+    Gap(surface, rows, visibleX, &moving);
 
     Require(slide(handle,1,1,0,0,X,Y,W,H,VW,VH) == 0, "hide");
     Spin(.04);

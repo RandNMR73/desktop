@@ -17,9 +17,9 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
       this.listeners.get(name).add(listener);
     }
     removeEventListener(name, listener) { this.listeners.get(name)?.delete(listener); }
-    emit(type) {
+    emit(type, init) {
       for (const listener of [...this.listeners.get(type) ?? []]) {
-        const event = { type, target: this };
+        const event = { type, target: this, ...init };
         if (typeof listener === "function") listener(event); else listener.handleEvent(event);
       }
     }
@@ -91,11 +91,13 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
   };
   const native = { status, calls: [], activations: [], clears: 0, destroys: 0, moves: [], applyResult: 0, activateResult: 0,
     animations: [], transitions: [], transitionResult: 0, transitionStatus: 0,
-    slides: [], slideResult: 0, slideStatus: 0, attaches: [], attachResult: true, offset: null, drawn: true };
+    slides: [], slideResult: 0, slideStatus: 0, attaches: [], attachResult: true, offset: null, drawn: true,
+    holds: 0, held: false, holdDrawn: false };
   const surface = {
     canTransition: true,
     slideDuration,
     get controlsDrawn() { return native.drawn; },
+    get holdDrawn() { return native.holdDrawn; },
     startSlide: (rect, ticket, reveal, right) => {
       native.slides.push({ rect: Array.from(rect), ticket, reveal, right });
       if (native.offset && native.slideResult === 0) native.offset = reveal ? "visible" : "hidden";
@@ -109,6 +111,8 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
         return native.attachResult;
       },
       detachControls: () => { native.offset = null; },
+      startHold: () => { native.holds++; native.held = true; return true; },
+      endHold: () => { native.held = false; },
     } : {}),
     startTransition: (rect, ticket) => { native.transitions.push({ rect: Array.from(rect), ticket }); return native.transitionResult; },
     transitionStatus: () => native.transitionStatus,
@@ -147,7 +151,7 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
     setTimeout(callback, delay) { timers.set(++timerId, { callback, at: now + delay }); return timerId; },
     clearTimeout(id) { timers.delete(id); },
     MouseEvent: class { constructor(type, init) { Object.assign(this, init, { type }); } },
-    windowUtils: { USER_SHEET: 1, loadSheetUsingURIString: uri => sheets.add(uri),
+    windowUtils: { USER_SHEET: 1, lastTransactionId: 7, loadSheetUsingURIString: uri => sheets.add(uri),
       removeSheetUsingURIString: uri => sheets.delete(uri) },
     MutationObserver: class {
       active = true; targets = [];
@@ -593,6 +597,33 @@ test("the rows and the frame behind them slide as one native animation", async (
   f.root.setAttribute("zen-compact-mode", "false"); await f.frame();
   assert.equal(f.native.offset, null, "the docked sidebar gets its rows back in place");
   assert.equal(f.toolbox.parentNode, f.browser); assert.equal(f.frames.size, 0);
+});
+
+test("docking keeps the floating frame until the main window has drawn the sidebar", async () => {
+  const docked = async () => {
+    const f = fixture({ slideDuration: .28, controls: true }); f.show(); await f.frame(); await f.frame();
+    f.native.slideStatus = 1; await f.frame();
+    f.root.setAttribute("zen-compact-mode", "false"); await f.frame();
+    assert.equal(f.controller.panel.state, "closed"); assert.equal(f.toolbox.parentNode, f.browser);
+    assert.deepEqual([f.native.holds, f.native.held], [1, true], "held while nothing is drawn yet");
+    return f;
+  };
+  let f = await docked();
+  f.window.emit("MozAfterPaint", { transactionId: 7 }); f.native.holdDrawn = true; await f.frame();
+  assert.equal(f.native.held, true, "a frame from before docking does not count");
+  f.native.holdDrawn = false; f.window.emit("MozAfterPaint", { transactionId: 8 }); await f.frame();
+  assert.equal(f.native.held, true, "drawn, not yet on screen");
+  f.native.holdDrawn = true; await f.frame();
+  assert.equal(f.native.held, false); assert.equal(f.frames.size, 0);
+  // No paint ever reported: never leave a stale picture behind.
+  f = await docked(); [...f.timers.values()].at(-1).callback();
+  assert.equal(f.native.held, false);
+  f.window.emit("MozAfterPaint", { transactionId: 9 }); await f.frame(); assert.equal(f.frames.size, 0);
+  f = await docked(); f.controller.destroy(); assert.equal(f.native.held, false);
+  // Hiding a floating sidebar is not docking.
+  f = fixture({ slideDuration: .28, controls: true }); f.show(); await f.frame(); await f.frame();
+  f.native.slideStatus = 1; await f.frame(); f.hide(); await f.frame(); await f.frame();
+  assert.equal(f.native.holds, 0);
 });
 
 test("rows held past the edge always come back when the slide cannot run", async () => {

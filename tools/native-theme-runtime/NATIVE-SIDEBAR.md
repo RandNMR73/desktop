@@ -95,6 +95,13 @@ edge. Older libraries, or a popup that cannot be attached, keep the Gecko
 animation. `TestSidebarSlide.m` slides both with the main thread blocked and
 requires them to stay within half a point.
 
+The optional `zen_sidebar_hold_version` ABI returns 1. Docking (Cmd+S) hands the
+toolbox back to the main window, which draws it some frames after the popup and
+its material are gone; the page showed through for 100-133 ms. `hold_start`
+keeps the material and copies the popup's presented layers above the main
+window's content. The controller ends the hold once the main window has painted
+the docked layout and put it on screen, or after 500 ms.
+
 Read-only reference points in Arc 1.171.0 (89666): hidden→floating `0x10021b5ac`,
 floating→hidden `0x10021aaa0`, frame helper `0x100224078`, spring constructor
 `0x100a0bcfc`, response/damping tables `0x103690b40` / `0x103690b78`, and offscreen

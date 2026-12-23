@@ -128,6 +128,8 @@ export class ZenNativeSidebar {
   #controlsAttached = false;
   // Attached and resting, or heading, past the window edge.
   #controlsHidden = false;
+  // Stops waiting for the main window to draw the sidebar it got back.
+  #endHold = null;
 
   constructor(window) {
     this.#window = window;
@@ -718,9 +720,43 @@ export class ZenNativeSidebar {
 
   #fallback() { this.#failed = true; this.#hide(); this.#syncSlideOwnership(); }
 
+  // Docking: the main window draws the sidebar some frames after the panel is
+  // gone. The last floating frame stays until then, or the page would show.
+  #startHold() {
+    const window = this.#window, utils = window.windowUtils;
+    if (!this.#surface?.startHold || this.#disposed || window.closed || !this.#hosted ||
+        this.#root.getAttribute("zen-compact-mode") !== "false" ||
+        !this.panel.hasAttribute("native-ready") || this.panel.state !== "open" ||
+        !this.#surface.startHold()) return;
+    this.#endHold?.();
+    // Every later transaction contains the docked layout.
+    const before = utils.lastTransactionId;
+    let frame = 0;
+    const painted = event => {
+      if (event.target !== window || event.transactionId <= before) return;
+      window.removeEventListener("MozAfterPaint", painted);
+      check();
+    };
+    const check = () => {
+      if (this.#surface.holdDrawn) end();
+      else frame = window.requestAnimationFrame(check);
+    };
+    const end = this.#endHold = () => {
+      this.#endHold = null;
+      window.removeEventListener("MozAfterPaint", painted);
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      this.#surface.endHold();
+    };
+    const timer = window.setTimeout(end, 500);
+    window.addEventListener("MozAfterPaint", painted);
+  }
+
   #hide() {
+    const parked = this.#parked;
     this.#unpark();
     if (this.#pin) { this.#finishPin(); return; }
+    if (!parked && !this.#slide) this.#startHold();
     this.#stopSlide();
     ++this.#generation;
     this.#window.cancelAnimationFrame(this.#paintFrame);
@@ -768,6 +804,7 @@ export class ZenNativeSidebar {
     this.#disposed = true;
     this.#urlbarHost.destroy();
     this.#hide();
+    this.#endHold?.();
     this.#surface?.destroy();
     this.#attributes.disconnect();
     this.#size.disconnect();

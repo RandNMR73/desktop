@@ -150,6 +150,16 @@ async function load() {
           sidebarSurface.detachControls = handle => detach(ctypes.UInt64(handle));
         }
       } catch { /* Older surfaces leave the controls' slide to Gecko. */ }
+      try {
+        if (sidebarSurface.attachControls && declare("zen_sidebar_hold_version", ctypes.int)() === 1) {
+          const start = declare("zen_sidebar_hold_start", ctypes.int, ctypes.uint64_t);
+          const drawn = declare("zen_sidebar_hold_drawn", ctypes.int, ctypes.uint64_t);
+          const end = declare("zen_sidebar_hold_end", ctypes.int, ctypes.uint64_t);
+          sidebarSurface.startHold = handle => start(ctypes.UInt64(handle));
+          sidebarSurface.holdDrawn = handle => drawn(ctypes.UInt64(handle)) !== 0;
+          sidebarSurface.endHold = handle => end(ctypes.UInt64(handle));
+        }
+      } catch { /* Older surfaces hand the sidebar back without a hold. */ }
     }
   } catch { /* Older bundles keep the CSS floating sidebar. */ }
   let showToast, clearToast, syncPopover, stopPopover, syncLittleShadow, updateButton, peekControls;
@@ -638,6 +648,11 @@ export async function createNativeSidebarSurface(window) {
     if (controlsHandle) native.detachControls(controlsHandle);
     controlsHandle = undefined;
   };
+  let holdHandle;
+  const endHold = () => {
+    if (holdHandle) native.endHold(holdHandle);
+    holdHandle = undefined;
+  };
   return {
     attachControls(rect, hidden, right) {
       if (!native.attachControls || !validRect(rect) || !current()) return false;
@@ -649,6 +664,16 @@ export async function createNativeSidebarSurface(window) {
     // True once the controls were presented again after being attached.
     get controlsDrawn() { return !controlsHandle || native.controlsDrawn(controlsHandle); },
     detachControls,
+    // Keep the floating sidebar's last frame on screen over the main window.
+    startHold() {
+      if (!native.startHold || !current() || controlsHandle !== handle) return false;
+      endHold();
+      if (native.startHold(handle) !== 0) return false;
+      holdHandle = handle;
+      return true;
+    },
+    get holdDrawn() { return !holdHandle || native.holdDrawn(holdHandle); },
+    endHold,
     apply(rect, ticket) {
       const selected = owner.selection();
       if (closed || stopped || owner.closed || window.closed || !owner.state?.visible ||
@@ -703,6 +728,7 @@ export async function createNativeSidebarSurface(window) {
     destroy() {
       if (closed) return;
       closed = true;
+      endHold();
       detachControls();
       clear();
     },
