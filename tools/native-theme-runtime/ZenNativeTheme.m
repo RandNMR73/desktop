@@ -16,6 +16,8 @@
 // are no asynchronous ctypes callbacks into Gecko's JavaScript runtime.
 static const char surfaceKey;
 static const char floatingSidebarKey;
+static const char sidebarControlsKey;
+static const char sidebarHoldKey;
 static BOOL stopped;
 
 // AppKit's medium system face need not have CSS weight 500 (it is 510 on
@@ -607,7 +609,9 @@ static void ClearFloatingSidebar(NSWindow *window) {
   objc_setAssociatedObject(window, &floatingSidebarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static void ClearCommandPopup(NSWindow *window);
+static void EndSidebarHold(NSWindow *window);
 static void Clear(NSWindow *window) {
+  EndSidebarHold(window);
   ClearFloatingSidebar(window);
   ClearCommandPopup(window);
   ZenCloseCopyToast(window);
@@ -906,9 +910,209 @@ API int zen_sidebar_transition_status(uint64_t handle, uint32_t parentTicket, ui
   return surface.transitionState == 1 && status == 1 ? 1 : 0;
 }
 
-// Slide one prepared floating surface without changing any of its material
-// opacities. The supplied rectangle is its visible destination, never an
-// arbitrary offscreen frame. Controls remain the controller's responsibility.
+// The sidebar's rows live in a transparent Gecko popup above the material.
+// Attached, that popup's content is offset natively and slides with the
+// material. sublayerTransform is used because AppKit owns the view layer's own
+// geometry, and Gecko only ever commits to the layers below it. The popup's
+// window clips whatever is offset past the owning window's edge.
+@interface ZenSidebarControls : NSObject
+@property(weak) NSWindow *popup;
+@property CALayer *layer;
+@property CGFloat offset;
+@property NSArray *drawnBefore;
+@end
+@implementation ZenSidebarControls
+@end
+
+// Gecko presents by giving its layers another surface. Compare identities
+// only; the surfaces themselves are never read.
+static void CollectContents(CALayer *layer, NSMutableArray *contents) {
+  if (layer.contents) [contents addObject:[NSValue valueWithPointer:(__bridge const void *)layer.contents]];
+  for (CALayer *child in layer.sublayers) CollectContents(child, contents);
+}
+static NSArray *PresentedContents(CALayer *layer) {
+  NSMutableArray *contents = [NSMutableArray array];
+  CollectContents(layer, contents);
+  return contents;
+}
+
+static void DetachSidebarControls(NSWindow *window) {
+  ZenSidebarControls *controls = objc_getAssociatedObject(window, &sidebarControlsKey);
+  if (!controls) return;
+  [CATransaction begin]; [CATransaction setDisableActions:YES];
+  [controls.layer removeAnimationForKey:@"zen-sidebar-slide"];
+  controls.layer.sublayerTransform = CATransform3DIdentity;
+  [CATransaction commit];
+  objc_setAssociatedObject(window, &sidebarControlsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+API int zen_sidebar_controls_version(void) { return 1; }
+API int zen_sidebar_controls_detach(uint64_t handle) {
+  NSWindow *window = FindWindow(handle);
+  if (!window) return 1;
+  DetachSidebarControls(window);
+  return 0;
+}
+// 1 once Gecko has presented the popup again since it was attached.
+API int zen_sidebar_controls_drawn(uint64_t handle) {
+  NSWindow *window = FindWindow(handle);
+  ZenSidebarControls *controls = window ? objc_getAssociatedObject(window, &sidebarControlsKey) : nil;
+  if (!controls) return -1;
+  return ![PresentedContents(controls.layer) isEqualToArray:controls.drawnBefore];
+}
+// Docking hands the sidebar back to the main window, which draws it some frames
+// after the popup and its material are gone. Hold their last frame above the
+// main window's content until then. The copied layers retain the presented
+// surfaces, so Gecko cannot recycle them; nothing is read back or redrawn.
+@interface ZenSidebarHold : NSView
+@property NSView *surface;
+@property NSArray *drawnBefore;
+@end
+@implementation ZenSidebarHold
+- (NSView *)hitTest:(NSPoint)point { return nil; }
+- (BOOL)isAccessibilityElement { return NO; }
+- (NSArray *)accessibilityChildren { return @[]; }
+@end
+
+static CALayer *CopyPresentedLayer(CALayer *layer) {
+  CALayer *copy = [CALayer layer];
+  copy.anchorPoint = layer.anchorPoint;
+  copy.bounds = layer.bounds;
+  copy.position = layer.position;
+  copy.transform = layer.transform;
+  copy.sublayerTransform = layer.sublayerTransform;
+  copy.geometryFlipped = layer.geometryFlipped;
+  copy.masksToBounds = layer.masksToBounds;
+  copy.cornerRadius = layer.cornerRadius;
+  copy.opacity = layer.opacity;
+  copy.hidden = layer.hidden;
+  copy.zPosition = layer.zPosition;
+  copy.backgroundColor = layer.backgroundColor;
+  copy.contents = layer.contents;
+  copy.contentsRect = layer.contentsRect;
+  copy.contentsCenter = layer.contentsCenter;
+  copy.contentsScale = layer.contentsScale;
+  copy.contentsGravity = layer.contentsGravity;
+  copy.minificationFilter = layer.minificationFilter;
+  copy.magnificationFilter = layer.magnificationFilter;
+  for (CALayer *child in layer.sublayers) [copy addSublayer:CopyPresentedLayer(child)];
+  return copy;
+}
+static NSArray *MainContents(NSView *chrome) {
+  NSMutableArray *contents = [NSMutableArray array];
+  if (chrome.layer.contents)
+    [contents addObject:[NSValue valueWithPointer:(__bridge const void *)chrome.layer.contents]];
+  for (CALayer *child in chrome.layer.sublayers) {
+    BOOL ours = NO;
+    for (NSView *view in chrome.subviews) ours |= view.layer == child;
+    if (!ours) CollectContents(child, contents);
+  }
+  return contents;
+}
+static void EndSidebarHold(NSWindow *window) {
+  ZenSidebarHold *hold = objc_getAssociatedObject(window, &sidebarHoldKey);
+  if (!hold) return;
+  [CATransaction begin]; [CATransaction setDisableActions:YES];
+  [hold.surface removeFromSuperview];
+  [hold removeFromSuperview];
+  [CATransaction commit];
+  objc_setAssociatedObject(window, &sidebarHoldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+API int zen_sidebar_hold_version(void) { return 1; }
+API int zen_sidebar_hold_end(uint64_t handle) {
+  NSWindow *window = FindWindow(handle);
+  if (!window) return 1;
+  EndSidebarHold(window);
+  return 0;
+}
+// 1 once the main window presented something new since the hold began.
+API int zen_sidebar_hold_drawn(uint64_t handle) {
+  NSWindow *window = FindWindow(handle);
+  ZenSidebarHold *hold = window ? objc_getAssociatedObject(window, &sidebarHoldKey) : nil;
+  if (!hold) return -1;
+  return ![MainContents(SidebarChrome(window)) isEqualToArray:hold.drawnBefore];
+}
+// Takes over the visible material: a following surface_clear leaves it to
+// hold_end, and a new surface can be applied meanwhile.
+API int zen_sidebar_hold_start(uint64_t handle) {
+  NSWindow *window = FindWindow(handle);
+  NSView *chrome = window ? SidebarChrome(window) : nil;
+  ZenFloatingSidebarSurface *surface = window ? objc_getAssociatedObject(window, &floatingSidebarKey) : nil;
+  ZenSidebarControls *controls = window ? objc_getAssociatedObject(window, &sidebarControlsKey) : nil;
+  NSWindow *popup = controls.popup;
+  if (!chrome || surface.superview != chrome || surface.alphaValue != 1 || surface.renderer.status != 1 ||
+      !popup.visible || popup.contentView.layer != controls.layer || controls.offset != 0) return 1;
+  EndSidebarHold(window);
+  const NSRect frame = [chrome convertRect:[window convertRectFromScreen:
+    [popup convertRectToScreen:[popup.contentView convertRect:popup.contentView.bounds toView:nil]]] fromView:nil];
+  ZenSidebarHold *hold = [[ZenSidebarHold alloc] initWithFrame:frame];
+  hold.surface = surface;
+  hold.drawnBefore = MainContents(chrome);
+  [CATransaction begin]; [CATransaction setDisableActions:YES];
+  hold.wantsLayer = YES;
+  [chrome addSubview:hold positioned:NSWindowAbove relativeTo:surface];
+  CALayer *copy = CopyPresentedLayer(controls.layer);
+  [hold.layer addSublayer:copy];
+  copy.anchorPoint = CGPointMake(.5, .5);
+  copy.position = CGPointMake(NSMidX(hold.layer.bounds), NSMidY(hold.layer.bounds));
+  // Both trees must end up drawing the same way up.
+  if (copy.contentsAreFlipped != controls.layer.contentsAreFlipped) copy.geometryFlipped = !copy.geometryFlipped;
+  [CATransaction commit];
+  ++surface.transitionGeneration;
+  surface.renderer.disposed = YES;
+  surface.renderer.delegate = nil;
+  objc_setAssociatedObject(window, &floatingSidebarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  objc_setAssociatedObject(window, &sidebarHoldKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  return 0;
+}
+
+// The rectangle is the sidebar's visible one, as for the surface. The popup is
+// found from it, never from a caller-supplied pointer: it spans the same rows
+// and reaches from the sidebar's inner edge to the window edge.
+API int zen_sidebar_controls_attach(uint64_t handle, int hidden, int right,
+    double x, double y, double width, double height, double viewportWidth, double viewportHeight) {
+  NSWindow *window = FindWindow(handle);
+  NSView *chrome = window ? SidebarChrome(window) : nil;
+  if (!chrome || (hidden != 0 && hidden != 1) || (right != 0 && right != 1)) return 1;
+  NSRect frame;
+  vector_float4 coordinates;
+  CGFloat scale;
+  if (x < 0 || y < 0 || x + width > viewportWidth || y + height > viewportHeight ||
+      !SidebarGeometry(window, chrome, right ? x : 0, y, right ? viewportWidth - x : x + width, height,
+        viewportWidth, viewportHeight, &frame, &coordinates, &scale)) return 3;
+  const NSRect screen = [window convertRectToScreen:[chrome convertRect:frame toView:nil]];
+  NSWindow *popup = nil;
+  for (NSWindow *candidate in window.childWindows) {
+    if (!candidate.visible || ![NSStringFromClass(candidate.class) isEqualToString:@"PopupWindow"]) continue;
+    const NSRect other = candidate.frame;
+    if (fabs(NSMinX(other) - NSMinX(screen)) > 1.5 || fabs(NSMinY(other) - NSMinY(screen)) > 1.5 ||
+        fabs(NSMaxX(other) - NSMaxX(screen)) > 1.5 || fabs(NSMaxY(other) - NSMaxY(screen)) > 1.5) continue;
+    if (popup) return 4;
+    popup = candidate;
+  }
+  CALayer *layer = popup.contentView.layer;
+  if (!layer) return 4;
+  ZenSidebarControls *controls = objc_getAssociatedObject(window, &sidebarControlsKey);
+  if (controls && controls.layer != layer) { DetachSidebarControls(window); controls = nil; }
+  if (!controls) {
+    controls = [ZenSidebarControls new];
+    controls.popup = popup;
+    controls.layer = layer;
+    objc_setAssociatedObject(window, &sidebarControlsKey, controls, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
+  controls.drawnBefore = PresentedContents(layer);
+  controls.offset = hidden ? (right ? viewportWidth + 10 - x : -width - 10 - x) * scale : 0;
+  [CATransaction begin]; [CATransaction setDisableActions:YES];
+  [layer removeAnimationForKey:@"zen-sidebar-slide"];
+  layer.sublayerTransform = CATransform3DMakeTranslation(controls.offset, 0, 0);
+  [CATransaction commit];
+  return 0;
+}
+
+// Slide one prepared floating surface, and the attached controls with it,
+// without changing any material opacity. The supplied rectangle is the visible
+// destination, never an arbitrary offscreen frame.
 API int zen_sidebar_slide_start(uint64_t handle, uint32_t parentTicket, uint32_t ticket,
     int reveal, int right, double x, double y, double width, double height,
     double viewportWidth, double viewportHeight) {
@@ -919,6 +1123,9 @@ API int zen_sidebar_slide_start(uint64_t handle, uint32_t parentTicket, uint32_t
   if ((surface.transitionState >= 0 && surface.transitionKind != 2) ||
       (!reveal && surface.alphaValue != 1)) return 1;
   if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return 2;
+  ZenSidebarControls *controls = objc_getAssociatedObject(window, &sidebarControlsKey);
+  if (controls && (!controls.popup.visible || controls.popup.parentWindow != window ||
+      controls.popup.contentView.layer != controls.layer)) return 5;
   NSRect visible;
   vector_float4 coordinates;
   CGFloat scale;
@@ -942,28 +1149,22 @@ API int zen_sidebar_slide_start(uint64_t handle, uint32_t parentTicket, uint32_t
     // its shadow out of view. The visible frame is inset five points.
     NSRect hidden = visible;
     hidden.origin.x += (right ? viewportWidth + 10 - x : -width - 10 - x) * scale;
-    surface.frame = reversing ? interrupted : (reveal ? hidden : visible);
-    surface.renderer.tracksWindowCoordinates = YES;
-    surface.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
+    const CGFloat start = (reversing ? interrupted : (reveal ? hidden : visible)).origin.x;
+    const NSRect end = reveal ? visible : hidden;
     surface.alphaValue = 1;
+    // One spring moves the material and the controls. Both are explicit layer
+    // animations with one begin time, so the window server evaluates them for
+    // the same frame: a busy browser cannot separate the rows from the frame
+    // behind them, or stall either one part-way.
     CASpringAnimation *spring = SidebarSlideSpring();
-    // The controls use a separate compositor. An explicit start prevents a
-    // later AppKit commit from starting this surface behind their timeline.
     spring.beginTime = CACurrentMediaTime();
-    // A newly prepared surface has never presented its hidden position. Give
-    // AppKit that explicit starting value so its transaction cannot coalesce
-    // hidden -> visible into a stationary first reveal.
-    spring.fromValue = [NSValue valueWithPoint:surface.layer.position];
-    NSDictionary *previous = surface.animations;
-    surface.animations = @{@"frameOrigin":spring, @"frameBounds":spring};
+    spring.fillMode = kCAFillModeBackwards;
+    CASpringAnimation *controlsSpring = [spring copy];
     __weak ZenFloatingSidebarSurface *weakSurface = surface;
     __weak NSWindow *weakWindow = window;
-    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-      context.duration = spring.duration;
-      context.allowsImplicitAnimation = YES;
-      surface.frame = reveal ? visible : hidden;
-      [surface layoutSubtreeIfNeeded];
-    } completionHandler:^{
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [CATransaction setCompletionBlock:^{
       ZenFloatingSidebarSurface *current = weakSurface;
       NSWindow *owner = weakWindow;
       if (!current || !owner || stopped || current.transitionGeneration != generation ||
@@ -973,10 +1174,22 @@ API int zen_sidebar_slide_start(uint64_t handle, uint32_t parentTicket, uint32_t
         ClearFloatingSidebar(owner); return;
       }
       current.transitionState = 1;
-      [current layoutSubtreeIfNeeded];
-      current.renderer.tracksWindowCoordinates = NO;
     }];
-    surface.animations = previous;
+    surface.frame = end;
+    const CGFloat position = surface.layer.position.x;
+    spring.keyPath = @"position.x";
+    spring.fromValue = @(position + start - end.origin.x);
+    spring.toValue = @(position);
+    [surface.layer addAnimation:spring forKey:@"zen-sidebar-slide"];
+    if (controls) {
+      controls.offset = end.origin.x - visible.origin.x;
+      controlsSpring.keyPath = @"sublayerTransform.translation.x";
+      controlsSpring.fromValue = @(start - visible.origin.x);
+      controlsSpring.toValue = @(controls.offset);
+      controls.layer.sublayerTransform = CATransform3DMakeTranslation(controls.offset, 0, 0);
+      [controls.layer addAnimation:controlsSpring forKey:@"zen-sidebar-slide"];
+    }
+    [CATransaction commit];
     return 0;
   } @catch (NSException *exception) { ClearFloatingSidebar(window); return 4; }
 }

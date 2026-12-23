@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../../src/zen/compact-mode/ZenNativeSidebar
   .replace(/^import .*;\n/gm, "").replace("export class ZenNativeSidebar", "class ZenNativeSidebar");
 const tick = async () => { for (let i = 0; i < 6; ++i) await Promise.resolve(); };
 
-function fixture({ delayed = false, available = true, status = 1, slideDuration = 0 } = {}) {
+function fixture({ delayed = false, available = true, status = 1, slideDuration = 0, controls = false } = {}) {
   const frames = new Map(), idles = new Map(), timers = new Map(), observations = [], resize = [], sheets = new Set();
   let now = 0, frameId = 0, idleId = 0, timerId = 0, release;
   class Target {
@@ -17,9 +17,9 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
       this.listeners.get(name).add(listener);
     }
     removeEventListener(name, listener) { this.listeners.get(name)?.delete(listener); }
-    emit(type) {
+    emit(type, init) {
       for (const listener of [...this.listeners.get(type) ?? []]) {
-        const event = { type, target: this };
+        const event = { type, target: this, ...init };
         if (typeof listener === "function") listener(event); else listener.handleEvent(event);
       }
     }
@@ -91,14 +91,29 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
   };
   const native = { status, calls: [], activations: [], clears: 0, destroys: 0, moves: [], applyResult: 0, activateResult: 0,
     animations: [], transitions: [], transitionResult: 0, transitionStatus: 0,
-    slides: [], slideResult: 0, slideStatus: 0 };
+    slides: [], slideResult: 0, slideStatus: 0, attaches: [], attachResult: true, offset: null, drawn: true,
+    holds: 0, held: false, holdDrawn: false };
   const surface = {
     canTransition: true,
     slideDuration,
+    get controlsDrawn() { return native.drawn; },
+    get holdDrawn() { return native.holdDrawn; },
     startSlide: (rect, ticket, reveal, right) => {
-      native.slides.push({ rect: Array.from(rect), ticket, reveal, right }); return native.slideResult;
+      native.slides.push({ rect: Array.from(rect), ticket, reveal, right });
+      if (native.offset && native.slideResult === 0) native.offset = reveal ? "visible" : "hidden";
+      return native.slideResult;
     },
     slideStatus: () => native.slideStatus,
+    ...(controls ? {
+      attachControls: (rect, hidden, right) => {
+        native.attaches.push({ rect: Array.from(rect), hidden, right });
+        if (native.attachResult) native.offset = hidden ? "hidden" : "visible";
+        return native.attachResult;
+      },
+      detachControls: () => { native.offset = null; },
+      startHold: () => { native.holds++; native.held = true; return true; },
+      endHold: () => { native.held = false; },
+    } : {}),
     startTransition: (rect, ticket) => { native.transitions.push({ rect: Array.from(rect), ticket }); return native.transitionResult; },
     transitionStatus: () => native.transitionStatus,
     apply: (rect, ticket) => { native.calls.push({ rect: Array.from(rect), ticket }); return native.applyResult; },
@@ -136,7 +151,7 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
     setTimeout(callback, delay) { timers.set(++timerId, { callback, at: now + delay }); return timerId; },
     clearTimeout(id) { timers.delete(id); },
     MouseEvent: class { constructor(type, init) { Object.assign(this, init, { type }); } },
-    windowUtils: { USER_SHEET: 1, loadSheetUsingURIString: uri => sheets.add(uri),
+    windowUtils: { USER_SHEET: 1, lastTransactionId: 7, loadSheetUsingURIString: uri => sheets.add(uri),
       removeSheetUsingURIString: uri => sheets.delete(uri) },
     MutationObserver: class {
       active = true; targets = [];
@@ -552,6 +567,84 @@ test("reduced motion, editor state and declined spring retain an immediate usabl
   assert.equal(f.controller.isOpen, false); assert.equal(f.root.hasAttribute("zen-native-sidebar-slide"), false);
   f.bar.view.isOpen = false; f.bar.setAttribute("open", "false"); await f.frame();
   assert.equal(f.controller.isSliding, true);
+});
+
+test("the rows and the frame behind them slide as one native animation", async () => {
+  const f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  const panel = f.controller.panel;
+  // A new panel is drawn past the window edge before anything moves.
+  assert.equal(f.native.offset, "hidden");
+  assert.equal(panel.hasAttribute("native-preparing"), false);
+  for (let i = 0; i < 4; ++i) await f.frame();
+  assert.equal(f.native.slides.length, 0, "an undrawn sidebar never slides in empty");
+  f.native.drawn = true; await f.frame();
+  assert.equal(f.native.slides.length, 1); assert.equal(f.native.offset, "visible");
+  f.native.slideStatus = 1; await f.frame();
+  assert.equal(f.controller.isSliding, false);
+  f.hide(); f.native.slideStatus = 0; await f.frame();
+  assert.equal(f.native.offset, "hidden");
+  f.native.slideStatus = 1; await f.frame();
+  assert.equal(f.root.hasAttribute("zen-native-sidebar-parked"), true);
+  // Parked rows stay drawn, so a reveal waits for no Gecko repaint.
+  assert.equal(panel.hasAttribute("native-ready"), true);
+  assert.equal(panel.hasAttribute("native-preparing"), false);
+  f.native.slideStatus = 0; f.show(); await Promise.resolve();
+  assert.equal(f.native.slides.length, 3); assert.equal(f.native.offset, "visible");
+  // A reversal reuses the same attachment.
+  f.hide(); await f.frame();
+  assert.equal(f.native.slides.at(-1).reveal, false); assert.equal(f.native.attaches.length, 1);
+  assert.equal(f.native.animations.length, 0, "Gecko never moves the rows itself");
+  f.root.setAttribute("zen-compact-mode", "false"); await f.frame();
+  assert.equal(f.native.offset, null, "the docked sidebar gets its rows back in place");
+  assert.equal(f.toolbox.parentNode, f.browser); assert.equal(f.frames.size, 0);
+});
+
+test("docking keeps the floating frame until the main window has drawn the sidebar", async () => {
+  const docked = async () => {
+    const f = fixture({ slideDuration: .28, controls: true }); f.show(); await f.frame(); await f.frame();
+    f.native.slideStatus = 1; await f.frame();
+    f.root.setAttribute("zen-compact-mode", "false"); await f.frame();
+    assert.equal(f.controller.panel.state, "closed"); assert.equal(f.toolbox.parentNode, f.browser);
+    assert.deepEqual([f.native.holds, f.native.held], [1, true], "held while nothing is drawn yet");
+    return f;
+  };
+  let f = await docked();
+  f.window.emit("MozAfterPaint", { transactionId: 7 }); f.native.holdDrawn = true; await f.frame();
+  assert.equal(f.native.held, true, "a frame from before docking does not count");
+  f.native.holdDrawn = false; f.window.emit("MozAfterPaint", { transactionId: 8 }); await f.frame();
+  assert.equal(f.native.held, true, "drawn, not yet on screen");
+  f.native.holdDrawn = true; await f.frame();
+  assert.equal(f.native.held, false); assert.equal(f.frames.size, 0);
+  // No paint ever reported: never leave a stale picture behind.
+  f = await docked(); [...f.timers.values()].at(-1).callback();
+  assert.equal(f.native.held, false);
+  f.window.emit("MozAfterPaint", { transactionId: 9 }); await f.frame(); assert.equal(f.frames.size, 0);
+  f = await docked(); f.controller.destroy(); assert.equal(f.native.held, false);
+  // Hiding a floating sidebar is not docking.
+  f = fixture({ slideDuration: .28, controls: true }); f.show(); await f.frame(); await f.frame();
+  f.native.slideStatus = 1; await f.frame(); f.hide(); await f.frame(); await f.frame();
+  assert.equal(f.native.holds, 0);
+});
+
+test("rows held past the edge always come back when the slide cannot run", async () => {
+  // Gecko never reports a new frame: reveal anyway, soon.
+  let f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  await f.frame(301); assert.equal(f.native.slides.length, 1);
+  // Resized between holding the rows and starting the slide.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  f.window.emit("resize"); await f.frame(); await f.frame(); await f.frame();
+  assert.equal(f.native.slides.at(-1)?.reveal, true); assert.equal(f.native.offset, "visible");
+  // Reduced motion turned on in the same gap.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  f.window.matchMedia = () => ({ matches: true }); f.window.emit("resize"); await f.frame(); await f.frame();
+  assert.equal(f.native.offset, null); assert.equal(f.native.activations.length, 1);
+  // The native slide is declined.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.slideResult = 5; f.show();
+  await f.frame(); await f.frame(); await f.frame();
+  assert.equal(f.native.offset, null); assert.equal(f.native.activations.length, 1);
+  // The popup cannot be attached: Gecko's own slide still runs.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.attachResult = false; f.show(); await f.frame();
+  assert.equal(f.native.animations.length, 1); assert.equal(f.controller.isSliding, true);
 });
 
 test("a geometry refresh while preparing preserves the first reveal intent", async () => {
