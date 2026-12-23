@@ -61,3 +61,26 @@
 # (527/299 MB at 0, 2 and 4); heavy pages hold at most four tabs' layers.
 - name: browser.tabs.remote.tabCacheSize
   value: 4
+
+# Give memory back when macOS runs short of it. Release builds of Firefox do
+# nothing on macOS (mask 0), so other tabs stay in memory while the whole Mac
+# swaps. 1 puts one background tab to sleep per poll, least recently used
+# first, at macOS's "warn" level: "critical" comes after the stalls. Tabs
+# playing media, in a call, in Picture-in-Picture, visible, or that would ask
+# before closing never sleep. Not 3: its extra memory-pressure event would collect
+# garbage in every process on each poll for as long as the warning lasts.
+- name: browser.lowMemoryResponseMask
+  condition: "defined(XP_MACOSX)"
+  value: 1
+
+- name: browser.lowMemoryResponseOnWarn
+  condition: "defined(XP_MACOSX)"
+  value: true
+
+- name: browser.lowMemoryPollingIntervalMS
+  condition: "defined(XP_MACOSX)"
+  value: 30000
+
+# A tab used within the last hour stays loaded, so going back to it is instant.
+- name: browser.tabs.min_inactive_duration_before_unload
+  value: 3600000
