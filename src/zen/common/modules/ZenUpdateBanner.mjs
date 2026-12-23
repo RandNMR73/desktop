@@ -24,7 +24,7 @@ export function initUpdateBanner(window, updates = ZenForkUpdates) {
   const title = html("button");
   title.type = "button";
   title.className = "zen-update-title";
-  title.textContent = "New Zen Version Available";
+  title.textContent = "New Arc Version Available";
   title.setAttribute("aria-expanded", "false");
   title.setAttribute("aria-controls", "zen-update-actions");
   const body = html("div");

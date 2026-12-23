@@ -13,7 +13,8 @@ Firefox commit (its git HEAD), and compares the result with the tree:
     walk order, `git apply --ignore-space-change --ignore-whitespace`), so
     downloaded Phabricator patches under src/external-patches count too;
   * every other src/ file must be a symlink to the same path in this fork;
-  * locales/en-US/browser/** must match browser/locales/en-US/**;
+  * locales/en-US/browser/** must match browser/locales/en-US/**, with the name
+    the fork shows for itself (scripts/app_name.py);
   * generated files (prefs, dumps, branding) are listed, not compared.
 
   python3 scripts/sync/check_engine_tree.py --engine ~/Temp/zen-overscroll-engine.noindex
@@ -34,6 +35,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+from app_name import renamed_file  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PATCH_ARGS = ["--ignore-space-change", "--ignore-whitespace"]
@@ -448,7 +452,7 @@ def main(argv=None):
             if any(g.search(p) for g in GENERATED):
                 report["generated"].append(p)
             elif p in expected_locales:
-                if open(os.path.join(engine, p), "rb").read() != open(expected_locales[p], "rb").read():
+                if open(os.path.join(engine, p), "rb").read() != renamed_file(expected_locales[p]):
                     report["locale_differs"].append(p)
             else:
                 kind, actual = read_engine(engine, p)
