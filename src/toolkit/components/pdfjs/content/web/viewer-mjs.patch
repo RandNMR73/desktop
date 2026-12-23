@@ -1,0 +1,65 @@
+diff --git a/toolkit/components/pdfjs/content/web/viewer.mjs b/toolkit/components/pdfjs/content/web/viewer.mjs
+--- a/toolkit/components/pdfjs/content/web/viewer.mjs
++++ b/toolkit/components/pdfjs/content/web/viewer.mjs
+@@ -13482,6 +13482,10 @@
+ 
+ 
+ const DEFAULT_CACHE_SIZE = 10;
++// Zen: ten Retina pages can hold over 400 MB, so large pages keep fewer, and
++// a hidden tab keeps only the pages it was showing.
++const ZEN_CACHE_PIXELS = 2 ** 26;
++const ZEN_HIDDEN_TRIM_DELAY = 10000;
+ const PagesCountLimit = {
+   FORCE_SCROLL_MODE_PAGE: 10000,
+   FORCE_LAZY_PAGE_INIT: 5000,
+@@ -13632,6 +13636,17 @@
+       once: true
+     });
+     this.scroll = watchScroll(this.container, this._scrollUpdate.bind(this), abortSignal);
++    let zenTrimTimer = 0;
++    document.addEventListener("visibilitychange", () => {
++      clearTimeout(zenTrimTimer);
++      if (document.visibilityState === "hidden") {
++        zenTrimTimer = setTimeout(() => this.#zenTrimHidden(), ZEN_HIDDEN_TRIM_DELAY);
++      } else if (this.pdfDocument) {
++        this.update();
++      }
++    }, {
++      signal: abortSignal
++    });
+     this.presentationModeState = PresentationModeState.UNKNOWN;
+     this._resetView();
+     this.#updateContainerHeightCss();
+@@ -14698,6 +14713,23 @@
+       rotation: this._pagesRotation,
+       pdfOpenParams
+     };
++  }
++  #zenCacheSize(visiblePages) {
++    const pixels = Math.max(...visiblePages.map(({
++      view
++    }) => view.canvas ? view.canvas.width * view.canvas.height : 0));
++    return pixels ? Math.min(DEFAULT_CACHE_SIZE, Math.floor(ZEN_CACHE_PIXELS / pixels)) : DEFAULT_CACHE_SIZE;
++  }
++  #zenTrimHidden() {
++    if (!this.pdfDocument || document.visibilityState !== "hidden") {
++      return;
++    }
++    const {
++      ids
++    } = this._getVisiblePages();
++    if (ids.size) {
++      this.#buffer.resize(ids.size, ids);
++    }
+   }
+   update() {
+     const visible = this._getVisiblePages();
+@@ -14706,7 +14738,7 @@
+     if (numVisiblePages === 0) {
+       return;
+     }
+-    const newCacheSize = Math.max(DEFAULT_CACHE_SIZE, 2 * numVisiblePages + 1);
++    const newCacheSize = Math.max(this.#zenCacheSize(visiblePages), 2 * numVisiblePages + 1);
+     this.#buffer.resize(newCacheSize, visible.ids);
+     for (const {
+       view,
