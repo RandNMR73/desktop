@@ -6,6 +6,8 @@ import os
 import shutil
 import sys
 
+from app_name import rename_branding, renamed_file, replace
+
 # Define the path for browser locales
 BROWSER_LOCALES = "engine/browser/locales"
 
@@ -52,6 +54,11 @@ def copy_browser_locales(lang_id: str):
     # Copy files from the source directory
     source_path = "./locales/en-US/browser/"
     copy_files(source_path, lang_path)
+    for root, _, files in os.walk(source_path):
+      for file in files:
+        path = os.path.join(root, file)
+        replace(os.path.join(lang_path, os.path.relpath(path, source_path)), renamed_file(path))
+    rename_branding()
     return
 
   # For other languages, delete the existing directory and copy files anew

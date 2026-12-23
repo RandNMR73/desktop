@@ -158,7 +158,7 @@ export function drawPortrait(
     c.font = `600 ${44 * s}px -apple-system, sans-serif`;
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillText("Captured with Zen", g.width / 2, g.height - p / 2);
+    c.fillText("Captured with Arc", g.width / 2, g.height - p / 2);
   }
   return g;
 }
