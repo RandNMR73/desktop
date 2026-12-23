@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../../src/zen/compact-mode/ZenNativeSidebar
   .replace(/^import .*;\n/gm, "").replace("export class ZenNativeSidebar", "class ZenNativeSidebar");
 const tick = async () => { for (let i = 0; i < 6; ++i) await Promise.resolve(); };
 
-function fixture({ delayed = false, available = true, status = 1, slideDuration = 0 } = {}) {
+function fixture({ delayed = false, available = true, status = 1, slideDuration = 0, controls = false } = {}) {
   const frames = new Map(), idles = new Map(), timers = new Map(), observations = [], resize = [], sheets = new Set();
   let now = 0, frameId = 0, idleId = 0, timerId = 0, release;
   class Target {
@@ -91,14 +91,25 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
   };
   const native = { status, calls: [], activations: [], clears: 0, destroys: 0, moves: [], applyResult: 0, activateResult: 0,
     animations: [], transitions: [], transitionResult: 0, transitionStatus: 0,
-    slides: [], slideResult: 0, slideStatus: 0 };
+    slides: [], slideResult: 0, slideStatus: 0, attaches: [], attachResult: true, offset: null, drawn: true };
   const surface = {
     canTransition: true,
     slideDuration,
+    get controlsDrawn() { return native.drawn; },
     startSlide: (rect, ticket, reveal, right) => {
-      native.slides.push({ rect: Array.from(rect), ticket, reveal, right }); return native.slideResult;
+      native.slides.push({ rect: Array.from(rect), ticket, reveal, right });
+      if (native.offset && native.slideResult === 0) native.offset = reveal ? "visible" : "hidden";
+      return native.slideResult;
     },
     slideStatus: () => native.slideStatus,
+    ...(controls ? {
+      attachControls: (rect, hidden, right) => {
+        native.attaches.push({ rect: Array.from(rect), hidden, right });
+        if (native.attachResult) native.offset = hidden ? "hidden" : "visible";
+        return native.attachResult;
+      },
+      detachControls: () => { native.offset = null; },
+    } : {}),
     startTransition: (rect, ticket) => { native.transitions.push({ rect: Array.from(rect), ticket }); return native.transitionResult; },
     transitionStatus: () => native.transitionStatus,
     apply: (rect, ticket) => { native.calls.push({ rect: Array.from(rect), ticket }); return native.applyResult; },
@@ -552,6 +563,57 @@ test("reduced motion, editor state and declined spring retain an immediate usabl
   assert.equal(f.controller.isOpen, false); assert.equal(f.root.hasAttribute("zen-native-sidebar-slide"), false);
   f.bar.view.isOpen = false; f.bar.setAttribute("open", "false"); await f.frame();
   assert.equal(f.controller.isSliding, true);
+});
+
+test("the rows and the frame behind them slide as one native animation", async () => {
+  const f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  const panel = f.controller.panel;
+  // A new panel is drawn past the window edge before anything moves.
+  assert.equal(f.native.offset, "hidden");
+  assert.equal(panel.hasAttribute("native-preparing"), false);
+  for (let i = 0; i < 4; ++i) await f.frame();
+  assert.equal(f.native.slides.length, 0, "an undrawn sidebar never slides in empty");
+  f.native.drawn = true; await f.frame();
+  assert.equal(f.native.slides.length, 1); assert.equal(f.native.offset, "visible");
+  f.native.slideStatus = 1; await f.frame();
+  assert.equal(f.controller.isSliding, false);
+  f.hide(); f.native.slideStatus = 0; await f.frame();
+  assert.equal(f.native.offset, "hidden");
+  f.native.slideStatus = 1; await f.frame();
+  assert.equal(f.root.hasAttribute("zen-native-sidebar-parked"), true);
+  // Parked rows stay drawn, so a reveal waits for no Gecko repaint.
+  assert.equal(panel.hasAttribute("native-ready"), true);
+  assert.equal(panel.hasAttribute("native-preparing"), false);
+  f.native.slideStatus = 0; f.show(); await Promise.resolve();
+  assert.equal(f.native.slides.length, 3); assert.equal(f.native.offset, "visible");
+  // A reversal reuses the same attachment.
+  f.hide(); await f.frame();
+  assert.equal(f.native.slides.at(-1).reveal, false); assert.equal(f.native.attaches.length, 1);
+  assert.equal(f.native.animations.length, 0, "Gecko never moves the rows itself");
+  f.root.setAttribute("zen-compact-mode", "false"); await f.frame();
+  assert.equal(f.native.offset, null, "the docked sidebar gets its rows back in place");
+  assert.equal(f.toolbox.parentNode, f.browser); assert.equal(f.frames.size, 0);
+});
+
+test("rows held past the edge always come back when the slide cannot run", async () => {
+  // Gecko never reports a new frame: reveal anyway, soon.
+  let f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  await f.frame(301); assert.equal(f.native.slides.length, 1);
+  // Resized between holding the rows and starting the slide.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  f.window.emit("resize"); await f.frame(); await f.frame(); await f.frame();
+  assert.equal(f.native.slides.at(-1)?.reveal, true); assert.equal(f.native.offset, "visible");
+  // Reduced motion turned on in the same gap.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.drawn = false; f.show(); await f.frame();
+  f.window.matchMedia = () => ({ matches: true }); f.window.emit("resize"); await f.frame(); await f.frame();
+  assert.equal(f.native.offset, null); assert.equal(f.native.activations.length, 1);
+  // The native slide is declined.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.slideResult = 5; f.show();
+  await f.frame(); await f.frame(); await f.frame();
+  assert.equal(f.native.offset, null); assert.equal(f.native.activations.length, 1);
+  // The popup cannot be attached: Gecko's own slide still runs.
+  f = fixture({ slideDuration: .28, controls: true }); f.native.attachResult = false; f.show(); await f.frame();
+  assert.equal(f.native.animations.length, 1); assert.equal(f.controller.isSliding, true);
 });
 
 test("a geometry refresh while preparing preserves the first reveal intent", async () => {

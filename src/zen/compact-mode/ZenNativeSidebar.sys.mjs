@@ -123,6 +123,11 @@ export class ZenNativeSidebar {
   // frame instead of waiting a frame for the surface to draw.
   #prewarmTicket = 0;
   #prewarmTimer = 0;
+  // The panel's content is offset and slid by the native surface, together
+  // with the material behind it, instead of by a Gecko animation.
+  #controlsAttached = false;
+  // Attached and resting, or heading, past the window edge.
+  #controlsHidden = false;
 
   constructor(window) {
     this.#window = window;
@@ -395,8 +400,12 @@ export class ZenNativeSidebar {
     // reveal re-applies it, still skipping the toolbox move and window open.
     this.#prewarmTicket = 0;
     this.#surface?.clear();
-    this.panel.removeAttribute("native-ready");
-    this.panel.setAttribute("native-preparing", "");
+    // Attached controls rest past the window edge, already drawn, so the next
+    // reveal needs nothing from Gecko's compositor.
+    if (!this.#controlsAttached) {
+      this.panel.removeAttribute("native-ready");
+      this.panel.setAttribute("native-preparing", "");
+    }
     this.panel.style.pointerEvents = "none";
     this.#root.setAttribute("zen-native-sidebar-parked", "");
     if (!this.#edgeWatcher) {
@@ -469,7 +478,24 @@ export class ZenNativeSidebar {
     if (!state) return;
     this.#slide = null;
     this.#window.cancelAnimationFrame(state.frame);
-    state.animation.cancel();
+    state.animation?.cancel();
+  }
+
+  #attachControls(rect, hidden, right) {
+    this.#controlsAttached = this.#surface?.attachControls?.(rect, hidden, right) === true;
+    this.#controlsHidden = this.#controlsAttached && hidden;
+    return this.#controlsAttached;
+  }
+
+  #detachControls() {
+    if (!this.#controlsAttached) return;
+    this.#controlsAttached = this.#controlsHidden = false;
+    this.#surface?.detachControls();
+  }
+
+  #slideRect() {
+    const { x, y, width, height } = this.#layoutTitlebar.getBoundingClientRect();
+    return [x, y, width, height, this.#window.innerWidth, this.#window.innerHeight];
   }
 
   #slideContextValid(state) {
@@ -482,10 +508,23 @@ export class ZenNativeSidebar {
   #startSlide(reveal) {
     if (!this.#canSlide() || !this.#hosted) return false;
     const window = this.#window;
-    const titlebar = window.document.getElementById("titlebar");
-    const visible = this.#layoutTitlebar.getBoundingClientRect();
-    const rect = [visible.x, visible.y, visible.width, visible.height, window.innerWidth, window.innerHeight];
+    const rect = this.#slideRect();
     const right = this.#root.getAttribute("zen-right-side") === "true";
+    if (this.#controlsAttached || (!this.#slide && this.#attachControls(rect, reveal, right))) {
+      // The native spring replaces a running one from where it is displayed.
+      this.#stopSlide();
+      const ticket = this.#ticket;
+      if (this.#surface.startSlide(rect, ticket, reveal, right) === 0) {
+        this.#controlsHidden = !reveal;
+        this.panel.removeAttribute("native-preparing");
+        this.#watchSlide({ animation: null, frame: 0, rect, right, reveal, ticket });
+        return true;
+      }
+      this.#detachControls();
+      return false;
+    }
+    const titlebar = window.document.getElementById("titlebar");
+    const visible = { x: rect[0], width: rect[2] };
     const hidden = right ? window.innerWidth + 10 - visible.x : -visible.width - 10 - visible.x;
     // A reversal starts from the displayed controls, matching the native
     // presentation frame used when replacing the AppKit spring.
@@ -515,14 +554,21 @@ export class ZenNativeSidebar {
     animation.startTime = window.performance.now() -
       (globalThis.Services?.prefs.getIntPref("zen.view.compact.native-slide-lead-ms", 40) ?? 40);
     this.panel.removeAttribute("native-preparing");
-    const state = this.#slide = { animation, frame: 0, rect, right, reveal, ticket };
+    this.#watchSlide({ animation, frame: 0, rect, right, reveal, ticket });
+    return true;
+  }
+
+  #watchSlide(state) {
+    const window = this.#window;
+    const { animation, reveal, ticket } = state;
+    this.#slide = state;
     const deadline = window.performance.now() + 2000;
     const check = () => {
       state.frame = 0;
       if (this.#slide !== state) return;
       if (!this.#slideContextValid(state) || this.#wanted() !== reveal) { this.#queue(); return; }
       if (window.performance.now() >= deadline) { this.#fallback(); return; }
-      if (this.#surface.slideStatus(ticket) === 1 && animation.playState === "finished") {
+      if (this.#surface.slideStatus(ticket) === 1 && (!animation || animation.playState === "finished")) {
         this.#stopSlide();
         if (!reveal) {
           if (this.#eligible() && !this.#failed) this.#park();
@@ -533,7 +579,6 @@ export class ZenNativeSidebar {
       state.frame = window.requestAnimationFrame(check);
     };
     state.frame = window.requestAnimationFrame(check);
-    return true;
   }
 
   async #refresh() {
@@ -569,7 +614,7 @@ export class ZenNativeSidebar {
     if (generation !== this.#generation || this.#disposed || !surface || this.#failed) return;
     if (!this.#eligible() || !this.#wanted()) { this.#hide(); return; }
 
-    const revealing = this.#canSlide() && (!this.#hosted || this.panel.hasAttribute("native-preparing"));
+    const revealing = this.#canSlide() && (!this.#hosted || this.panel.hasAttribute("native-preparing") || this.#controlsHidden);
     if (!this.#hosted) {
       // Keep the current editor and the finite CSS reveal animation in place.
       if (this.#window.gURLBar.view.isOpen) return;
@@ -601,6 +646,7 @@ export class ZenNativeSidebar {
     this.#prewarmTicket = 0;
     const deadline = this.#window.performance.now() + 2000;
     let submitted = false;
+    let drawnBy = 0;
     const check = () => {
       this.#paintFrame = 0;
       if (this.#disposed || generation !== this.#generation || !this.#hosted) return;
@@ -616,7 +662,20 @@ export class ZenNativeSidebar {
         // then would immediately fail the active-slide context check.
         if (status === 1 && this.panel.state === "open") {
           this.panel.setAttribute("native-ready", "");
+          // First reveal of a new panel: hold the rows past the edge and let
+          // Gecko draw them there, so they do not pop in part-way.
+          if (revealing && !this.#controlsAttached && this.#attachControls(this.#slideRect(), true,
+              this.#root.getAttribute("zen-right-side") === "true")) {
+            this.panel.removeAttribute("native-preparing");
+            drawnBy = this.#window.performance.now() + 300;
+          }
+          if (this.#window.performance.now() < drawnBy && !surface.controlsDrawn) {
+            this.#paintFrame = this.#window.requestAnimationFrame(check);
+            return;
+          }
           if (revealing && this.#startSlide(true)) return;
+          // Shown without a slide: the rows must not stay past the edge.
+          if (this.#controlsHidden) this.#detachControls();
           if (surface.activate(ticket) === 0) { this.panel.removeAttribute("native-preparing"); return; }
           this.panel.removeAttribute("native-ready");
         }
@@ -673,6 +732,7 @@ export class ZenNativeSidebar {
     this.#closing = true;
     this.#hosted = false;
     this.panel.hidePopup();
+    this.#detachControls();
     if (this.#layout.isConnected) {
       this.#moveToolbox(this.#layout.parentNode, this.#layout);
       this.#layout.remove();
