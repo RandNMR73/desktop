@@ -1731,6 +1731,9 @@ class nsZenWorkspaces {
         }
         promise = promise.then(() => {
           this.workspaceElement(previousWorkspace.uuid)?.remove();
+          window.gZenThemePicker?.invalidateGradientCache(
+            previousWorkspace.uuid
+          );
           delete this.lastSelectedWorkspaceTabs[previousWorkspace.uuid];
         });
         promises.push(promise);
@@ -3646,7 +3649,7 @@ class nsZenWorkspaces {
   onPinnedTabsResize(entries, forAnimation = false) {
     if (
       document.documentElement.hasAttribute("inDOMFullscreen") ||
-      lazy.ZenLibrary.isLibrarySlightlyOpen ||
+      customElements.get("zen-library")?.isLibrarySlightlyOpen ||
       !this._hasInitializedTabsStrip ||
       (this._organizingWorkspaceStrip && !forAnimation) ||
       document.documentElement.hasAttribute("zen-creating-workspace") ||

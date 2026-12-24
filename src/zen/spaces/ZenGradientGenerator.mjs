@@ -2325,13 +2325,13 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
   }
 
   invalidateGradientCache(uuid) {
-    delete this.#gradientsCache[uuid];
+    this.#gradientsCache.delete(uuid);
     gZenWorkspaces.workspaceElement(uuid)?.onGradientCacheChanged();
   }
 
   getGradientForWorkspace(workspace, { getGradient = true } = {}) {
     const uuid = workspace.uuid;
-    let cachedData = this.#gradientsCache[uuid];
+    const cachedData = this.#gradientsCache.get(uuid);
     if (cachedData && !(getGradient && !cachedData.gradient)) {
       return cachedData;
     }
@@ -2362,7 +2362,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
     }
     const toolbarColor = this.getToolbarColor(isDarkMode, dominantColor);
     const primaryColor = this.getAccentColorForUI(dominantColor, isDarkMode);
-    this.#gradientsCache[uuid] = {
+    const result = {
       gradient,
       toolbarGradient,
       grain: theme.texture ?? 0,
@@ -2380,6 +2380,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
     this.currentOpacity = previousOpacity;
     this.#currentLightness = previousLightness;
     this.useAlgo = previousAlgo;
-    return this.#gradientsCache[uuid];
+    this.#gradientsCache.set(uuid, result);
+    return result;
   }
 }
