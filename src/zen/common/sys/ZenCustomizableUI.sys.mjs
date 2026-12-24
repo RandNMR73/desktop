@@ -155,7 +155,11 @@ export const ZenCustomizableUI = new (class {
     const setWidth = (width) => {
       const value = `${Math.round(width)}px`;
       toolbox.style.width = value;
-      toolbox.style.setProperty("--zen-sidebar-width", value);
+      // Only the floating sidebar lays out from this property, and every tab
+      // inherits it. A docked drag sets it once, when the drag ends.
+      if (window.gZenCompactModeManager.preference) {
+        toolbox.style.setProperty("--zen-sidebar-width", value);
+      }
       toolbox.setAttribute("width", value);
       this.#dispatchResizeEvent(window);
     };
@@ -187,6 +191,7 @@ export const ZenCustomizableUI = new (class {
       }
       const { pointerId } = drag;
       drag = null;
+      toolbox.style.setProperty("--zen-sidebar-width", toolbox.style.width);
       if (frame) {
         window.cancelAnimationFrame(frame);
         frame = 0;

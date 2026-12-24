@@ -15,6 +15,12 @@ window.gZenOperatingSystemCommonUtils = {
   },
 };
 
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
+  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+});
+
 export class nsZenMultiWindowFeature {
   constructor() {}
 
@@ -98,7 +104,13 @@ window.gZenCommonActions = {
       }
     } catch (e) {}
 
-    ClipboardHelper.copyString(displaySpec);
+    if (Services.prefs.getBoolPref("zen.urlbar.copy-url-as-rich-link", false)) {
+      lazy.BrowserUtils.copyLinks([
+        { url: displaySpec, title: gBrowser.selectedTab.label },
+      ]);
+    } else {
+      ClipboardHelper.copyString(displaySpec);
+    }
 
     let button;
     /* eslint-disable mozilla/valid-services */
