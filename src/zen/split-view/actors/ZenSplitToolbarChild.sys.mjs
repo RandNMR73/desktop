@@ -16,6 +16,7 @@ export class ZenSplitToolbarChild extends JSWindowActorChild {
     this.#media.addEventListener("change", this.#schedule);
     this.contentWindow.addEventListener("DOMContentLoaded", this.#ready);
     this.contentWindow.addEventListener("load", this.#stylesheetLoaded, true);
+    this.contentWindow.addEventListener("transitionend", this.#faded, true);
     this.#observeRoots();
     this.#publish();
   }
@@ -30,15 +31,21 @@ export class ZenSplitToolbarChild extends JSWindowActorChild {
     }
   };
 
+  // A page that fades to its new color still has the old one in the frame after the change.
+  #faded = event => {
+    const d = this.document;
+    if (event.target === d.documentElement || event.target === d.body) this.#schedule();
+  };
+
+  // Sites switch themes with all kinds of attributes (class, data-theme, data-color-mode, dark),
+  // so any attribute of the roots counts. #schedule reads the color at most once per frame.
   #observeRoots() {
     const d = this.document;
     this.#observer.disconnect();
     if (d.documentElement) this.#observer.observe(d.documentElement, {
-      attributes: true, attributeFilter: ["class", "style"], childList: true,
+      attributes: true, childList: true,
     });
-    if (d.body) this.#observer.observe(d.body, {
-      attributes: true, attributeFilter: ["class", "style"],
-    });
+    if (d.body) this.#observer.observe(d.body, { attributes: true });
     if (d.head) this.#observer.observe(d.head, {
       childList: true, subtree: true, characterData: true,
       attributes: true, attributeFilter: ["href", "media", "disabled", "rel"],
@@ -78,6 +85,7 @@ export class ZenSplitToolbarChild extends JSWindowActorChild {
     this.#media = null;
     this.contentWindow.removeEventListener("DOMContentLoaded", this.#ready);
     this.contentWindow.removeEventListener("load", this.#stylesheetLoaded, true);
+    this.contentWindow.removeEventListener("transitionend", this.#faded, true);
     if (this.#frame !== null) this.contentWindow.cancelAnimationFrame(this.#frame);
     this.#frame = null;
     this.#last = null;
