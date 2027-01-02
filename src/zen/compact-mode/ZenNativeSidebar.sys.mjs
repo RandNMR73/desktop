@@ -13,6 +13,8 @@ const ROOT_ATTRIBUTES = ["zen-compact-mode", "zen-compact-animating", "zen-singl
 const EVENTS = ["resize", "sizemodechange", "fullscreen", "activate", "ZenCompactMode:LayoutUpdate",
   "ZenCompactMode:Toggled", "ZenWorkspaceDataChanged", "ZenWorkspacesUIUpdate", "ZenNativeThemeChanged",
   "ZenNativeThemeReady"];
+const glyph = shape => "data:image/svg+xml," + encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='#000' stroke-width='1.1' stroke-linecap='round' opacity='.55'>${shape}</svg>`);
 const CSS = `
 :root[zen-native-moving] zen-workspace:not([active]) {
   display: none !important;
@@ -99,6 +101,35 @@ const CSS = `
      while the slide moved them, freezing the rows for ~3 frames mid-slide. */
   will-change: translate;
 }
+/* macOS draws the red, yellow and green buttons only in the browser window, so
+   the panel draws its own, with AppKit's sizes: 12pt dots, 20pt apart, in a
+   54x16 box. They are the titlebar's own buttons, which macOS otherwise hides. */
+#zen-native-sidebar-panel .titlebar-buttonbox {
+  appearance: none !important; display: flex !important;
+  width: 54px; height: 16px; gap: 6px; align-items: center;
+}
+#zen-native-sidebar-panel .titlebar-button:not(.titlebar-restore) {
+  display: block !important; appearance: none !important;
+  box-sizing: border-box; flex: none; order: 1;
+  width: 14px !important; height: 14px !important; min-width: 0 !important; min-height: 0 !important;
+  margin: 0 !important; padding: 1px !important; border: 0 !important; border-radius: 50% !important;
+  background: var(--zen-traffic-light) content-box !important;
+  outline: .5px solid rgb(0 0 0 / .12); outline-offset: -1.5px;
+  & > * { display: none !important; }
+}
+#zen-native-sidebar-panel .titlebar-close { --zen-traffic-light: #ff5f57; order: 0 !important; }
+#zen-native-sidebar-panel .titlebar-min { --zen-traffic-light: #febc2e; }
+#zen-native-sidebar-panel .titlebar-max { --zen-traffic-light: #28c840; order: 2 !important; }
+#zen-native-sidebar-panel .titlebar-buttonbox:not(:hover) > .titlebar-button:-moz-window-inactive {
+  --zen-traffic-light: color-mix(in srgb, currentColor 20%, transparent);
+}
+#zen-native-sidebar-panel .titlebar-buttonbox:hover > .titlebar-button {
+  background: var(--zen-traffic-light-glyph) center / 12px no-repeat, var(--zen-traffic-light) content-box !important;
+}
+#zen-native-sidebar-panel .titlebar-buttonbox > .titlebar-button:active { filter: brightness(.8); }
+#zen-native-sidebar-panel .titlebar-close { --zen-traffic-light-glyph: url("${glyph("<path d='M3.5 3.5l5 5m0-5l-5 5'/>")}"); }
+#zen-native-sidebar-panel .titlebar-min { --zen-traffic-light-glyph: url("${glyph("<path d='M2.75 6h6.5'/>")}"); }
+#zen-native-sidebar-panel .titlebar-max { --zen-traffic-light-glyph: url("${glyph("<path stroke='none' fill='#000' d='M3.5 4.9v3.6h3.6zM8.5 7.1V3.5H4.9z'/>")}"); }
 #zen-native-sidebar-panel[native-ready] #zen-toolbar-background { visibility: hidden !important; }
 #zen-native-sidebar-panel[native-ready] :is(#navigator-toolbox, #titlebar) {
   background: transparent !important; box-shadow: none !important;
@@ -130,6 +161,7 @@ export class ZenNativeSidebar {
   #controlsHidden = false;
   // Stops waiting for the main window to draw the sidebar it got back.
   #endHold = null;
+  #zoomButton = null;
 
   constructor(window) {
     this.#window = window;
@@ -176,6 +208,11 @@ export class ZenNativeSidebar {
       attributeFilter: ["open", "breakout-extend", "zen-floating-urlbar"] });
     this.#size = new window.ResizeObserver(() => { if (this.#parked) this.#hide(); this.#queue(); });
     this.#size.observe(this.#layout);
+    // macOS's green button enters full screen, and zooms with Option held. The
+    // shared titlebar command always zooms.
+    this.#zoomButton = this.#toolbox.querySelector(".titlebar-max");
+    this.#zoomButton?.removeAttribute("command");
+    this.#zoomButton?.addEventListener("command", this);
     for (const event of EVENTS) window.addEventListener(event, this);
     window.addEventListener("deactivate", this);
     window.addEventListener("unload", this, { once: true });
@@ -726,9 +763,11 @@ export class ZenNativeSidebar {
     const window = this.#window, utils = window.windowUtils;
     if (!this.#surface?.startHold || this.#disposed || window.closed || !this.#hosted ||
         this.#root.getAttribute("zen-compact-mode") !== "false" ||
-        !this.panel.hasAttribute("native-ready") || this.panel.state !== "open" ||
-        !this.#surface.startHold()) return;
+        !this.panel.hasAttribute("native-ready") || this.panel.state !== "open") return;
+    // First: both holds are the surface's one hold, so ending the old after
+    // starting the new would drop the frame just taken.
     this.#endHold?.();
+    if (!this.#surface.startHold()) return;
     // Every later transaction contains the docked layout.
     const before = utils.lastTransactionId;
     let frame = 0;
@@ -777,6 +816,13 @@ export class ZenNativeSidebar {
   }
 
   handleEvent(event) {
+    if (event.type === "command") {
+      const window = this.#window;
+      if (!event.altKey) window.BrowserCommands.fullScreen();
+      else if (window.windowState === window.STATE_MAXIMIZED) window.restore();
+      else window.maximize();
+      return;
+    }
     if (event.type === "unload") { this.destroy(); return; }
     // A new completed main frame can recover a stale-theme handoff. This
     // event is emitted once per successful request, never by idle polling.
@@ -815,6 +861,7 @@ export class ZenNativeSidebar {
     this.#window.removeEventListener("deactivate", this);
     this.#window.removeEventListener("unload", this);
     this.panel.removeEventListener("popuphidden", this);
+    this.#zoomButton?.removeEventListener("command", this);
     this.panel.remove(); this.#style.remove();
     this.#root.removeAttribute("zen-native-sidebar-slide");
     if (this.#moveIdle) this.#window.cancelIdleCallback(this.#moveIdle);

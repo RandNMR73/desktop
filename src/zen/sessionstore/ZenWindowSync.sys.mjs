@@ -1050,8 +1050,14 @@ class nsZenWindowSync {
             otherBrowser
           );
         if (otherVisible) {
-          const mySrc = await this.#captureBrowserToURL(aOtherTab);
-          await this.#createPseudoImageForBrowser(otherBrowser, mySrc);
+          // A picture that can't be taken only costs the other window its
+          // preview. Left to throw, it would stall every later swap.
+          try {
+            const mySrc = await this.#captureBrowserToURL(aOtherTab);
+            await this.#createPseudoImageForBrowser(otherBrowser, mySrc);
+          } catch (error) {
+            console.error(error);
+          }
         } else {
           this.#maybeRemovePseudoImageForBrowser(otherBrowser);
         }
@@ -1093,9 +1099,12 @@ class nsZenWindowSync {
       return "";
     }
     const canvas = new win.OffscreenCanvas(bitmap.width, bitmap.height);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0);
+    try {
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+    } finally {
+      bitmap.close();
+    }
     const blob = await canvas.convertToBlob({ type: "image/png" });
-    bitmap.close();
     return win.URL.createObjectURL(blob);
   }
 
