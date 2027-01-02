@@ -9,8 +9,10 @@
   value: false
   condition: "defined(XP_MACOSX)"
 
+# Arc's window buttons are red, yellow and green at rest. Zen paints three plain
+# dots in the sidebar's color and shows the real ones only under the pointer.
 - name: zen.widget.mac.mono-window-controls
-  value: true
+  value: false
   condition: "defined(XP_MACOSX)"
 
 - name: zen.view.use-single-toolbar

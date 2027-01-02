@@ -79,6 +79,9 @@ let JSWINDOWACTORS = {
     },
     messageManagerGroups: ["browsers"],
     safeForUntrustedWebProcess: true,
+    // astral: the toolbar ships off. Without this every page load started the
+    // pair and messaged the parent for a toolbar that is never shown.
+    enablePreference: "zen.browser-toolbar.enabled",
   },
   ZenWindowDrag: {
     parent: {

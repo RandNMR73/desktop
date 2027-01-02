@@ -78,6 +78,9 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
   root.append(browser); root.append(popupSet); browser.append(toolbox); toolbox.append(bar);
   for (const id of ["titlebar", "zen-sidebar-top-buttons", "nav-bar", "TabsToolbar", "zen-sidebar-foot-buttons"])
     toolbox.append(new Node(id));
+  const zoom = new Node("titlebar-max");
+  zoom.attributes.set("command", "cmd_maximizeWindow");
+  toolbox.querySelector = selector => { assert.equal(selector, ".titlebar-max"); return zoom; };
   browser.append(new Node("zen-tabbox-wrapper"));
   const library = new Node("zen-library");
   browser.append(library);
@@ -176,7 +179,7 @@ function fixture({ delayed = false, available = true, status = 1, slideDuration 
   vm.runInContext(source + "\nglobalThis.Controller = ZenNativeSidebar;", context);
   const controller = new context.Controller(window);
   return {
-    controller, window, root, browser, toolbox, bar, library, native, surface, frames, idles, timers, rects, host, sheets, observations, resize,
+    controller, window, root, browser, toolbox, zoom, bar, library, native, surface, frames, idles, timers, rects, host, sheets, observations, resize,
     release: () => release(available ? surface : null),
     async frame(delta = 16) {
       await tick(); now += delta;
@@ -206,6 +209,30 @@ test("compact reveal preserves original controls, applies measured geometry, and
   assert.equal(f.controller.panel.state, "closed");
   assert.equal(f.controller.urlbarHost, null);
   assert.equal(f.window.document.getElementById("zen-native-sidebar-layout"), undefined);
+});
+
+test("the floating sidebar draws the window buttons macOS only draws in the browser window", async () => {
+  const f = fixture(); await f.frame();
+  const css = decodeURIComponent([...f.sheets][0]);
+  const rule = name => css.match(new RegExp(`#zen-native-sidebar-panel \\.${name} \\{([^}]*)\\}`))?.[1] ?? "";
+  assert.match(rule("titlebar-buttonbox"), /appearance: none !important; display: flex !important;/);
+  for (const [name, color] of [["close", "#ff5f57"], ["min", "#febc2e"], ["max", "#28c840"]])
+    assert.match(rule(`titlebar-${name}`), new RegExp(`--zen-traffic-light: ${color}`));
+  assert.match(css, /\.titlebar-button:not\(\.titlebar-restore\) \{\s*display: block !important/);
+
+  const calls = [];
+  Object.assign(f.window, { STATE_MAXIMIZED: 1, windowState: 3,
+    BrowserCommands: { fullScreen: () => calls.push("fullscreen") },
+    maximize: () => calls.push("zoom"), restore: () => calls.push("restore") });
+  assert.equal(f.zoom.hasAttribute("command"), false, "the shared command would zoom as well");
+  f.zoom.emit("command", { altKey: false });
+  f.zoom.emit("command", { altKey: true });
+  f.window.windowState = 1;
+  f.zoom.emit("command", { altKey: true });
+  assert.deepEqual(calls, ["fullscreen", "zoom", "restore"]);
+  f.controller.destroy();
+  f.zoom.emit("command", { altKey: false });
+  assert.equal(calls.length, 3);
 });
 
 test("unsupported native bundles keep the original sidebar in place", async () => {
@@ -620,6 +647,11 @@ test("docking keeps the floating frame until the main window has drawn the sideb
   assert.equal(f.native.held, false);
   f.window.emit("MozAfterPaint", { transactionId: 9 }); await f.frame(); assert.equal(f.frames.size, 0);
   f = await docked(); f.controller.destroy(); assert.equal(f.native.held, false);
+  // Docked again before the first hold ended: the new frame must survive the old one's end.
+  f = await docked(); f.native.slideStatus = 0; f.hide(); f.root.setAttribute("zen-compact-mode", "true"); await f.frame();
+  f.show(); await f.frame(); await f.frame(); f.native.slideStatus = 1; await f.frame();
+  f.root.setAttribute("zen-compact-mode", "false"); await f.frame();
+  assert.deepEqual([f.native.holds, f.native.held], [2, true]);
   // Hiding a floating sidebar is not docking.
   f = fixture({ slideDuration: .28, controls: true }); f.show(); await f.frame(); await f.frame();
   f.native.slideStatus = 1; await f.frame(); f.hide(); await f.frame(); await f.frame();
