@@ -89,7 +89,26 @@ test("ordinary body descendants are outside the theme observer", () => {
   const body = f.observed.find(x => x.node === f.doc.body);
   assert.equal(body.options.subtree, undefined);
   assert.equal(body.options.childList, undefined);
-  assert.deepEqual(Array.from(body.options.attributeFilter), ["class", "style"]);
+});
+
+test("a theme switched by any attribute of the page's roots is seen", () => {
+  const f = childFixture(); f.send("Observe");
+  for (const node of [f.doc.documentElement, f.doc.body]) {
+    const { options } = f.observed.find(x => x.node === node);
+    assert.equal(options.attributes, true);
+    assert.equal(options.attributeFilter, undefined, "data-theme, data-color-mode, dark: every site has its own");
+  }
+});
+
+test("a page that fades to its new color is read again when the fade ends", () => {
+  const f = childFixture(), root = f.doc.documentElement; f.send("Observe");
+  f.change(); f.paint();
+  assert.equal(f.sent.length, 1, "the first frame still has the old color");
+  root.backgroundColor = "rgb(10, 10, 10)";
+  f.events.get("transitionend")({ target: {} });
+  assert.equal(f.frames.size, 0, "a fade elsewhere on the page costs nothing");
+  f.events.get("transitionend")({ target: root }); f.paint();
+  assert.equal(f.sent[1].data.color, "rgb(10, 10, 10)");
 });
 
 test("parent uses the owning chrome window and excludes nested documents", () => {
